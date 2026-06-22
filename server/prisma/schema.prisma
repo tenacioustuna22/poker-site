@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  passwordHash  String
+  nickname      String        @unique
+  avatarId      Int           @default(1)
+  tokenBalance  Decimal       @default(0) @db.Decimal(18, 8)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  seats         PlayerSeat[]
+  transactions  Transaction[]
+  subscription  Subscription?
+  stats         PlayerStats?
+}
+
+model PlayerStats {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  user              User    @relation(fields: [userId], references: [id])
+  handsPlayed       Int     @default(0)
+  handsParticipated Int     @default(0)
+  handsWon          Int     @default(0)
+  vpipCount         Int     @default(0)
+  pfrCount          Int     @default(0)
+  cBetCount         Int     @default(0)
+  cBetOpportunity   Int     @default(0)
+  wtsdCount         Int     @default(0)
+  wtsdOpportunity   Int     @default(0)
+}
+
+model Table {
+  id         String      @id @default(cuid())
+  name       String
+  smallBlind Decimal     @db.Decimal(18, 8)
+  bigBlind   Decimal     @db.Decimal(18, 8)
+  minBuyIn   Decimal     @db.Decimal(18, 8)
+  maxBuyIn   Decimal     @db.Decimal(18, 8)
+  maxPlayers Int         @default(8)
+  isPrivate  Boolean     @default(false)
+  status     TableStatus @default(WAITING)
+  createdAt  DateTime    @default(now())
+
+  seats PlayerSeat[]
+  hands Hand[]
+}
+
+enum TableStatus {
+  WAITING
+  ACTIVE
+  CLOSED
+}
+
+model PlayerSeat {
+  id        String     @id @default(cuid())
+  tableId   String
+  table     Table      @relation(fields: [tableId], references: [id])
+  userId    String
+  user      User       @relation(fields: [userId], references: [id])
+  seatIndex Int
+  chips     Decimal    @db.Decimal(18, 8)
+  status    SeatStatus @default(ACTIVE)
+  joinedAt  DateTime   @default(now())
+
+  @@unique([tableId, seatIndex])
+}
+
+enum SeatStatus {
+  ACTIVE
+  SITTING_OUT
+  LEFT
+}
+
+model Hand {
+  id             String    @id @default(cuid())
+  tableId        String
+  table          Table     @relation(fields: [tableId], references: [id])
+  communityCards Json
+  pot            Decimal   @db.Decimal(18, 8)
+  phase          GamePhase @default(PREFLOP)
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+
+  actions HandAction[]
+}
+
+enum GamePhase {
+  PREFLOP
+  FLOP
+  TURN
+  RIVER
+  SHOWDOWN
+  COMPLETE
+}
+
+model HandAction {
+  id         String     @id @default(cuid())
+  handId     String
+  hand       Hand       @relation(fields: [handId], references: [id])
+  userId     String
+  actionType ActionType
+  amount     Decimal?   @db.Decimal(18, 8)
+  createdAt  DateTime   @default(now())
+}
+
+enum ActionType {
+  FOLD
+  CHECK
+  CALL
+  RAISE
+  ALL_IN
+  SMALL_BLIND
+  BIG_BLIND
+}
+
+model Transaction {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id])
+  type      TransactionType
+  amount    Decimal         @db.Decimal(18, 8)
+  status    TxStatus        @default(PENDING)
+  reference String?
+  createdAt DateTime        @default(now())
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  TABLE_BUY_IN
+  TABLE_CASH_OUT
+  SUBSCRIPTION
+}
+
+enum TxStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model Subscription {
+  id         String    @id @default(cuid())
+  userId     String    @unique
+  user       User      @relation(fields: [userId], references: [id])
+  plan       SubPlan
+  status     SubStatus @default(TRIAL)
+  startedAt  DateTime  @default(now())
+  expiresAt  DateTime
+  canceledAt DateTime?
+}
+
+enum SubPlan {
+  MONTHLY
+  YEARLY
+}
+
+enum SubStatus {
+  TRIAL
+  ACTIVE
+  CANCELED
+  EXPIRED
+}
