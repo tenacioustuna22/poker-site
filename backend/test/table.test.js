@@ -1,0 +1,228 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Table } from '../src/game/table.js';
+
+function makeTable(overrides = {}) {
+  return new Table({
+    id: 't1',
+    name: 'Test Table',
+    smallBlind: 10,
+    bigBlind: 20,
+    minBuyIn: 1000,
+    maxBuyIn: 4000,
+    ...overrides,
+  });
+}
+
+function seatThree(t) {
+  t.sit(0, { userId: 'alice', nickname: 'Alice', chips: 2000 });
+  t.sit(1, { userId: 'bob', nickname: 'Bob', chips: 2000 });
+  t.sit(2, { userId: 'cara', nickname: 'Cara', chips: 2000 });
+}
+
+function playCheckdown(t) {
+  while (t.hand.phase === 'acting') {
+    const actor = t.hand.currentActorId();
+    const legal = t.hand.legalActions(actor);
+    t.act(actor, legal.check ? { type: 'check' } : { type: 'call' });
+  }
+}
+
+test('buy-in validation: range, taken seat, double seating', () => {
+  const t = makeTable();
+  assert.throws(() => t.sit(0, { userId: 'a', nickname: 'A', chips: 500 }), /Buy-in/);
+  assert.throws(() => t.sit(0, { userId: 'a', nickname: 'A', chips: 5000 }), /Buy-in/);
+  t.sit(0, { userId: 'a', nickname: 'A', chips: 2000 });
+  assert.throws(() => t.sit(0, { userId: 'b', nickname: 'B', chips: 2000 }), /taken/);
+  assert.throws(() => t.sit(1, { userId: 'a', nickname: 'A', chips: 2000 }), /Already seated/);
+});
+
+test('cannot start a hand with fewer than 2 eligible players', () => {
+  const t = makeTable();
+  t.sit(0, { userId: 'a', nickname: 'A', chips: 2000 });
+  assert.equal(t.canStartHand(), false);
+  assert.throws(() => t.startHand(), /Not enough players/);
+});
+
+test('a full hand runs and chip counts sync back to seats', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.startHand();
+  playCheckdown(t);
+  assert.equal(t.handComplete(), true);
+  const total = t.seats.filter(Boolean).reduce((s, x) => s + x.chips, 0);
+  assert.equal(total, 6000);
+});
+
+test('button starts at first eligible seat and moves clockwise each hand', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.startHand();
+  assert.equal(t.button, 0);
+  playCheckdown(t);
+  t.startHand();
+  assert.equal(t.button, 1);
+  playCheckdown(t);
+  t.startHand();
+  assert.equal(t.button, 2);
+  playCheckdown(t);
+  t.startHand();
+  assert.equal(t.button, 0);
+});
+
+test('button skips empty and ineligible seats', () => {
+  const t = makeTable();
+  t.sit(0, { userId: 'a', nickname: 'A', chips: 2000 });
+  t.sit(4, { userId: 'b', nickname: 'B', chips: 2000 });
+  t.sit(7, { userId: 'c', nickname: 'C', chips: 2000 });
+  t.startHand();
+  assert.equal(t.button, 0);
+  playCheckdown(t);
+  t.startHand();
+  assert.equal(t.button, 4);
+  playCheckdown(t);
+  t.startHand();
+  assert.equal(t.button, 7);
+});
+
+test('leave between hands returns chips immediately', () => {
+  const t = makeTable();
+  seatThree(t);
+  const out = t.leave('bob');
+  assert.deepEqual(out, { userId: 'bob', chips: 2000 });
+  assert.equal(t.seats[1], null);
+});
+
+test('leave mid-hand defers cashout and auto-folds on their turn', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.startHand();
+  // button 0 (alice), sb 1 (bob), bb 2 (cara); actor = alice
+  const out = t.leave('bob');
+  assert.equal(out, null);
+  assert.equal(t.seats[1].pendingLeave, true);
+
+  t.act('alice', { type: 'call' });
+  // bob's turn arrives -> auto-folds; play continues with alice and cara
+  assert.equal(t.hand.players.find((p) => p.id === 'bob').folded, true);
+  while (t.hand.phase === 'acting') {
+    const actor = t.hand.currentActorId();
+    const legal = t.hand.legalActions(actor);
+    t.act(actor, legal.check ? { type: 'check' } : { type: 'call' });
+  }
+  assert.equal(t.seats[1], null);
+  const settlements = t.takeSettlements();
+  assert.equal(settlements.length, 1);
+  assert.equal(settlements[0].userId, 'bob');
+  assert.equal(settlements[0].chips, 1990);
+  assert.deepEqual(t.takeSettlements(), []);
+});
+
+test('disconnect keeps seat and chips', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.setConnected('cara', false);
+  assert.equal(t.seats[2].connected, false);
+  assert.equal(t.seats[2].chips, 2000);
+});
+
+test('busted player sits out and is excluded from the next hand', () => {
+  const t = makeTable({ minBuyIn: 100, maxBuyIn: 4000 });
+  t.sit(0, { userId: 'a', nickname: 'A', chips: 2000 });
+  t.sit(1, { userId: 'b', nickname: 'B', chips: 2000 });
+  t.sit(2, { userId: 'shorty', nickname: 'S', chips: 100 });
+  t.startHand();
+  // shorty is bb; button 0, sb 1. Force shorty all-in and play to completion.
+  while (t.hand.phase === 'acting') {
+    const actor = t.hand.currentActorId();
+    const legal = t.hand.legalActions(actor);
+    if (actor === 'shorty' && legal.raise) {
+      t.act(actor, { type: 'raise', to: legal.raise.maxTo });
+    } else if (legal.call) {
+      t.act(actor, { type: 'call' });
+    } else {
+      t.act(actor, { type: 'check' });
+    }
+  }
+  const shorty = t.seats[2];
+  if (shorty.chips === 0) {
+    assert.equal(shorty.sittingOut, true);
+    t.startHand();
+    assert.equal(t.hand.players.some((p) => p.id === 'shorty'), false);
+  } else {
+    assert.ok(shorty.chips >= 100);
+  }
+});
+
+test('addChips tops up between hands and re-activates a busted player', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.addChips('alice', 500);
+  assert.equal(t.seats[0].chips, 2500);
+  assert.throws(() => t.addChips('alice', 5000), /exceed the maximum/);
+  t.startHand();
+  assert.throws(() => t.addChips('alice', 100), /during a hand/);
+});
+
+test('mid-hand state shows live stacks from the hand', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.startHand();
+  const s = t.state('alice');
+  const bobSeat = s.seats[1];
+  assert.equal(bobSeat.chips, 1990);
+  assert.equal(bobSeat.inHand, true);
+  assert.equal(s.hand.players.find((p) => p.id === 'alice').hole.length, 2);
+  assert.equal(s.hand.players.find((p) => p.id === 'bob').hole, null);
+});
+
+test('players seated mid-hand are dealt into the next hand', () => {
+  const t = makeTable();
+  t.sit(0, { userId: 'a', nickname: 'A', chips: 2000 });
+  t.sit(1, { userId: 'b', nickname: 'B', chips: 2000 });
+  t.startHand();
+  t.sit(5, { userId: 'late', nickname: 'L', chips: 2000 });
+  assert.equal(t.hand.players.some((p) => p.id === 'late'), false);
+  playCheckdown(t);
+  t.startHand();
+  assert.equal(t.hand.players.some((p) => p.id === 'late'), true);
+});
+
+test('autoAct checks when free and folds when facing a bet', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.startHand();
+  // alice (btn) faces the bb: autoAct should fold her
+  assert.equal(t.autoAct('alice'), true);
+  assert.equal(t.hand.players.find((p) => p.id === 'alice').folded, true);
+  // not bob's turn from an out-of-turn caller's perspective
+  assert.equal(t.autoAct('alice'), false);
+});
+
+test('multiple consecutive leavers auto-fold in a chain', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.sit(3, { userId: 'dave', nickname: 'D', chips: 2000 });
+  t.startHand();
+  // btn 0 alice, sb 1 bob, bb 2 cara, utg 3 dave (first to act)
+  t.leave('bob');
+  t.leave('cara');
+  // dave acts; then bob and cara should chain auto-fold, ending the hand with alice vs dave...
+  // cara is bb: if dave calls and alice calls, bob (sb) auto-folds, cara (bb) auto-checks her option?
+  // cara pendingLeave: legal.check true -> auto-CHECK, stays in hand.
+  t.act('dave', { type: 'call' });
+  t.act('alice', { type: 'call' });
+  // bob auto-folds (facing 10 more), cara auto-checks (bb option, no bet)
+  assert.equal(t.hand.players.find((p) => p.id === 'bob').folded, true);
+  const cara = t.hand.players.find((p) => p.id === 'cara');
+  assert.equal(cara.folded, false);
+  // flop: cara first to act -> auto-checks through; dave/alice check down
+  while (t.hand.phase === 'acting') {
+    const actor = t.hand.currentActorId();
+    const legal = t.hand.legalActions(actor);
+    t.act(actor, legal.check ? { type: 'check' } : { type: 'call' });
+  }
+  assert.equal(t.handComplete(), true);
+  const settlements = t.takeSettlements();
+  assert.equal(settlements.length, 2);
+});

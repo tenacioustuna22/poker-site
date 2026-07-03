@@ -1,0 +1,205 @@
+import { Hand } from './hand.js';
+
+export class Table {
+  constructor({ id, name, smallBlind, bigBlind, minBuyIn, maxBuyIn, maxSeats = 8 }) {
+    this.id = id;
+    this.name = name;
+    this.smallBlind = smallBlind;
+    this.bigBlind = bigBlind;
+    this.minBuyIn = minBuyIn;
+    this.maxBuyIn = maxBuyIn;
+    this.maxSeats = maxSeats;
+    this.seats = Array(maxSeats).fill(null);
+    this.button = -1;
+    this.hand = null;
+    this.settlements = [];
+  }
+
+  #seatOf(userId) {
+    return this.seats.findIndex((s) => s && s.userId === userId);
+  }
+
+  #handPlayer(userId) {
+    return this.hand?.players.find((p) => p.id === userId) ?? null;
+  }
+
+  #inRunningHand(userId) {
+    return this.hand !== null && this.hand.phase !== 'complete' && this.#handPlayer(userId) !== null;
+  }
+
+  sit(seatIdx, { userId, nickname, chips }) {
+    if (seatIdx < 0 || seatIdx >= this.maxSeats) throw new Error('Invalid seat');
+    if (this.seats[seatIdx]) throw new Error('Seat is taken');
+    if (this.#seatOf(userId) !== -1) throw new Error('Already seated at this table');
+    if (!Number.isInteger(chips) || chips < this.minBuyIn || chips > this.maxBuyIn) {
+      throw new Error(`Buy-in must be between ${this.minBuyIn} and ${this.maxBuyIn}`);
+    }
+    this.seats[seatIdx] = {
+      userId,
+      nickname,
+      chips,
+      sittingOut: false,
+      connected: true,
+      pendingLeave: false,
+    };
+  }
+
+  addChips(userId, amount) {
+    const seat = this.seats[this.#seatOf(userId)];
+    if (!seat) throw new Error('Not seated at this table');
+    if (this.#inRunningHand(userId)) throw new Error('Cannot add chips during a hand');
+    if (!Number.isInteger(amount) || amount <= 0) throw new Error('Invalid amount');
+    if (seat.chips + amount > this.maxBuyIn) {
+      throw new Error(`Stack cannot exceed the maximum buy-in of ${this.maxBuyIn}`);
+    }
+    seat.chips += amount;
+    if (seat.chips >= this.bigBlind) seat.sittingOut = false;
+  }
+
+  leave(userId) {
+    const idx = this.#seatOf(userId);
+    if (idx === -1) throw new Error('Not seated at this table');
+    const seat = this.seats[idx];
+
+    if (this.#inRunningHand(userId)) {
+      seat.pendingLeave = true;
+      this.#runAutoActs();
+      return null;
+    }
+
+    this.seats[idx] = null;
+    return { userId, chips: seat.chips };
+  }
+
+  setConnected(userId, connected) {
+    const seat = this.seats[this.#seatOf(userId)];
+    if (!seat) return;
+    seat.connected = connected;
+  }
+
+  #eligibleSeats() {
+    const idxs = [];
+    for (let i = 0; i < this.maxSeats; i++) {
+      const s = this.seats[i];
+      if (s && !s.sittingOut && !s.pendingLeave && s.chips >= this.bigBlind) idxs.push(i);
+    }
+    return idxs;
+  }
+
+  canStartHand() {
+    return (this.hand === null || this.hand.phase === 'complete') && this.#eligibleSeats().length >= 2;
+  }
+
+  startHand() {
+    if (this.hand && this.hand.phase !== 'complete') throw new Error('A hand is already running');
+    const eligible = this.#eligibleSeats();
+    if (eligible.length < 2) throw new Error('Not enough players to start a hand');
+
+    this.button = this.#nextButton(eligible);
+    const buttonPos = eligible.indexOf(this.button);
+    const players = eligible.map((i) => ({
+      id: this.seats[i].userId,
+      stack: this.seats[i].chips,
+    }));
+
+    this.hand = new Hand({
+      players,
+      button: buttonPos,
+      smallBlind: this.smallBlind,
+      bigBlind: this.bigBlind,
+    });
+
+    this.#afterEngineMoves();
+  }
+
+  #nextButton(eligible) {
+    if (this.button === -1) return eligible[0];
+    for (let i = 1; i <= this.maxSeats; i++) {
+      const idx = (this.button + i) % this.maxSeats;
+      if (eligible.includes(idx)) return idx;
+    }
+    return eligible[0];
+  }
+
+  act(userId, action) {
+    if (!this.hand || this.hand.phase === 'complete') throw new Error('No hand in progress');
+    this.hand.act(userId, action);
+    this.#afterEngineMoves();
+  }
+
+  autoAct(userId) {
+    if (!this.hand || this.hand.currentActorId() !== userId) return false;
+    const legal = this.hand.legalActions(userId);
+    this.hand.act(userId, legal.check ? { type: 'check' } : { type: 'fold' });
+    this.#afterEngineMoves();
+    return true;
+  }
+
+  #runAutoActs() {
+    while (this.hand && this.hand.phase === 'acting') {
+      const actorId = this.hand.currentActorId();
+      const seat = this.seats[this.#seatOf(actorId)];
+      if (!seat?.pendingLeave) break;
+      const legal = this.hand.legalActions(actorId);
+      this.hand.act(actorId, legal.check ? { type: 'check' } : { type: 'fold' });
+    }
+    if (this.hand?.phase === 'complete') this.#applyHandResult();
+  }
+
+  #afterEngineMoves() {
+    this.#runAutoActs();
+  }
+
+  #applyHandResult() {
+    if (!this.hand || this.hand.phase !== 'complete' || this.hand.applied) return;
+    this.hand.applied = true;
+
+    for (const p of this.hand.players) {
+      const idx = this.#seatOf(p.id);
+      if (idx === -1) continue;
+      const seat = this.seats[idx];
+      seat.chips = p.stack;
+      if (seat.chips < this.bigBlind) seat.sittingOut = true;
+      if (seat.pendingLeave) {
+        this.seats[idx] = null;
+        this.settlements.push({ userId: p.id, chips: p.stack });
+      }
+    }
+  }
+
+  takeSettlements() {
+    const out = this.settlements;
+    this.settlements = [];
+    return out;
+  }
+
+  handComplete() {
+    return this.hand !== null && this.hand.phase === 'complete';
+  }
+
+  state(viewerId) {
+    const handRunning = this.hand && this.hand.phase !== 'complete';
+    return {
+      id: this.id,
+      name: this.name,
+      smallBlind: this.smallBlind,
+      bigBlind: this.bigBlind,
+      minBuyIn: this.minBuyIn,
+      maxBuyIn: this.maxBuyIn,
+      button: this.button,
+      seats: this.seats.map((s) => {
+        if (!s) return null;
+        const hp = handRunning ? this.#handPlayer(s.userId) : null;
+        return {
+          userId: s.userId,
+          nickname: s.nickname,
+          chips: hp ? hp.stack : s.chips,
+          sittingOut: s.sittingOut,
+          connected: s.connected,
+          inHand: hp !== null && !hp.folded,
+        };
+      }),
+      hand: this.hand ? this.hand.getState(viewerId) : null,
+    };
+  }
+}
