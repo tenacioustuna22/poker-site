@@ -1,0 +1,81 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setupTestDb, createUser, getBalance, getSeat } from './helpers/testDb.js';
+
+let pool;
+let store;
+let alice;
+let bob;
+let tableId;
+
+before(async () => {
+  pool = await setupTestDb('poker_test_store');
+  store = await import('../src/db/tableStore.js');
+  alice = await createUser(pool, 'alice', '100.00');
+  bob = await createUser(pool, 'bob', '5.00');
+  const { rows } = await pool.query(
+    `INSERT INTO tables (name, small_blind, big_blind, min_buy_in, max_buy_in)
+     VALUES ('Test', 10, 20, 1000, 4000) RETURNING id`
+  );
+  tableId = rows[0].id;
+});
+
+after(async () => {
+  await pool.end();
+});
+
+test('buyIn debits tokens, seats the player, and records a transaction', async () => {
+  const balance = await store.buyIn({ tableId, seatIdx: 0, userId: alice, chips: 2000 });
+  assert.equal(balance, '80.00');
+  assert.equal((await getSeat(pool, tableId, alice)).chips, 2000);
+  const { rows } = await pool.query(
+    `SELECT amount, type FROM token_transactions WHERE user_id = $1`,
+    [alice]
+  );
+  assert.deepEqual(rows, [{ amount: '-20.00', type: 'buy_in' }]);
+});
+
+test('buyIn with insufficient balance changes nothing', async () => {
+  await assert.rejects(
+    store.buyIn({ tableId, seatIdx: 1, userId: bob, chips: 1000 }),
+    /Insufficient token balance/
+  );
+  assert.equal(await getBalance(pool, bob), '5.00');
+  assert.equal(await getSeat(pool, tableId, bob), null);
+  const { rows } = await pool.query(`SELECT 1 FROM token_transactions WHERE user_id = $1`, [bob]);
+  assert.equal(rows.length, 0);
+});
+
+test('topUp debits tokens and grows the stack', async () => {
+  const balance = await store.topUp({ tableId, userId: alice, chips: 1000 });
+  assert.equal(balance, '70.00');
+  assert.equal((await getSeat(pool, tableId, alice)).chips, 3000);
+});
+
+test('syncHandBoundary persists stacks and settles leavers atomically', async () => {
+  await pool.query(
+    `UPDATE users SET token_balance = '10.00' WHERE id = $1`, [bob]
+  );
+  await store.buyIn({ tableId, seatIdx: 1, userId: bob, chips: 1000 });
+
+  await store.syncHandBoundary({
+    tableId,
+    seats: [{ userId: alice, chips: 3500 }],
+    settlements: [{ userId: bob, chips: 500 }],
+  });
+
+  assert.equal((await getSeat(pool, tableId, alice)).chips, 3500);
+  assert.equal(await getSeat(pool, tableId, bob), null);
+  assert.equal(await getBalance(pool, bob), '5.00');
+});
+
+test('cashOut removes the seat and credits tokens', async () => {
+  const balance = await store.cashOut({ tableId, userId: alice, chips: 3500 });
+  assert.equal(balance, '105.00');
+  assert.equal(await getSeat(pool, tableId, alice), null);
+});
+
+test('deposit credits the balance', async () => {
+  const balance = await store.deposit({ userId: bob, amount: '25.00' });
+  assert.equal(balance, '30.00');
+});

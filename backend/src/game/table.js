@@ -27,8 +27,29 @@ export class Table {
     return this.hand !== null && this.hand.phase !== 'complete' && this.#handPlayer(userId) !== null;
   }
 
+  getSeat(userId) {
+    return this.seats[this.#seatOf(userId)] ?? null;
+  }
+
+  handRunning() {
+    return this.hand !== null && this.hand.phase !== 'complete';
+  }
+
+  restoreSeat(seatIdx, { userId, nickname, chips }) {
+    this.seats[seatIdx] = {
+      userId,
+      nickname,
+      chips,
+      sittingOut: true,
+      connected: false,
+      pendingLeave: false,
+    };
+  }
+
   sit(seatIdx, { userId, nickname, chips }) {
-    if (seatIdx < 0 || seatIdx >= this.maxSeats) throw new Error('Invalid seat');
+    if (!Number.isInteger(seatIdx) || seatIdx < 0 || seatIdx >= this.maxSeats) {
+      throw new Error('Invalid seat');
+    }
     if (this.seats[seatIdx]) throw new Error('Seat is taken');
     if (this.#seatOf(userId) !== -1) throw new Error('Already seated at this table');
     if (!Number.isInteger(chips) || chips < this.minBuyIn || chips > this.maxBuyIn) {
@@ -75,6 +96,13 @@ export class Table {
     const seat = this.seats[this.#seatOf(userId)];
     if (!seat) return;
     seat.connected = connected;
+    if (connected) {
+      if (seat.chips >= this.bigBlind) seat.sittingOut = false;
+    } else if (!this.#inRunningHand(userId)) {
+      // Mid-hand disconnects stay dealt in; between hands they sit out so
+      // they are never blinded off while away.
+      seat.sittingOut = true;
+    }
   }
 
   #eligibleSeats() {
@@ -87,7 +115,7 @@ export class Table {
   }
 
   canStartHand() {
-    return (this.hand === null || this.hand.phase === 'complete') && this.#eligibleSeats().length >= 2;
+    return !this.handRunning() && this.#eligibleSeats().length >= 2;
   }
 
   startHand() {
@@ -159,7 +187,7 @@ export class Table {
       if (idx === -1) continue;
       const seat = this.seats[idx];
       seat.chips = p.stack;
-      if (seat.chips < this.bigBlind) seat.sittingOut = true;
+      if (seat.chips < this.bigBlind || !seat.connected) seat.sittingOut = true;
       if (seat.pendingLeave) {
         this.seats[idx] = null;
         this.settlements.push({ userId: p.id, chips: p.stack });
@@ -178,7 +206,7 @@ export class Table {
   }
 
   state(viewerId) {
-    const handRunning = this.hand && this.hand.phase !== 'complete';
+    const handRunning = this.handRunning();
     return {
       id: this.id,
       name: this.name,
@@ -200,6 +228,7 @@ export class Table {
         };
       }),
       hand: this.hand ? this.hand.getState(viewerId) : null,
+      legal: handRunning ? this.hand.legalActions(viewerId) : null,
     };
   }
 }

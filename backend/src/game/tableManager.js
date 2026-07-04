@@ -1,0 +1,222 @@
+import { Table } from './table.js';
+import * as store from '../db/tableStore.js';
+
+const DEFAULT_TABLES = [
+  { name: 'Emerald Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
+  { name: 'Velvet Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
+  { name: 'Midnight Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
+];
+
+export class TableManager {
+  constructor({ actionTimeoutMs = 30000, disconnectedTimeoutMs = 5000, nextHandDelayMs = 4000 } = {}) {
+    this.actionTimeoutMs = actionTimeoutMs;
+    this.disconnectedTimeoutMs = disconnectedTimeoutMs;
+    this.nextHandDelayMs = nextHandDelayMs;
+    this.tables = new Map();
+    this.queues = new Map();
+    this.actionTimers = new Map();
+    this.nextHandTimers = new Map();
+    this.onChange = null;
+  }
+
+  // In-flight hands are memory-only; the DB always holds the last hand
+  // boundary. A crash voids the running hand and this restore brings every
+  // stack back to that boundary, with players sat out until they reconnect.
+  async init() {
+    await store.seedTables(DEFAULT_TABLES);
+    for (const row of await store.loadTables()) {
+      const table = new Table({
+        id: row.id,
+        name: row.name,
+        smallBlind: row.small_blind,
+        bigBlind: row.big_blind,
+        minBuyIn: row.min_buy_in,
+        maxBuyIn: row.max_buy_in,
+        maxSeats: row.max_seats,
+      });
+      for (const seat of row.seats) {
+        table.restoreSeat(seat.seat_idx, {
+          userId: seat.user_id,
+          nickname: seat.username,
+          chips: seat.chips,
+        });
+      }
+      this.tables.set(row.id, table);
+    }
+  }
+
+  stop() {
+    for (const t of this.actionTimers.values()) clearTimeout(t);
+    for (const t of this.nextHandTimers.values()) clearTimeout(t);
+    this.actionTimers.clear();
+    this.nextHandTimers.clear();
+  }
+
+  has(tableId) {
+    return this.tables.has(tableId);
+  }
+
+  #get(tableId) {
+    const table = this.tables.get(tableId);
+    if (!table) throw new Error('Table not found');
+    return table;
+  }
+
+  #run(tableId, fn) {
+    const prev = this.queues.get(tableId) ?? Promise.resolve();
+    const p = prev.then(fn);
+    this.queues.set(tableId, p.then(() => {}, () => {}));
+    return p;
+  }
+
+  listTables() {
+    return [...this.tables.values()].map((t) => ({
+      id: t.id,
+      name: t.name,
+      smallBlind: t.smallBlind,
+      bigBlind: t.bigBlind,
+      minBuyIn: t.minBuyIn,
+      maxBuyIn: t.maxBuyIn,
+      maxSeats: t.maxSeats,
+      players: t.seats.filter(Boolean).length,
+      seats: t.seats.map((s) => s !== null),
+      handRunning: t.handRunning(),
+    }));
+  }
+
+  state(tableId, viewerId) {
+    return this.#get(tableId).state(viewerId);
+  }
+
+  sit(tableId, userId, nickname, seatIdx, chips) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      table.sit(seatIdx, { userId, nickname, chips });
+      let balance;
+      try {
+        balance = await store.buyIn({ tableId, seatIdx, userId, chips });
+      } catch (err) {
+        table.seats[seatIdx] = null;
+        this.onChange?.(tableId);
+        throw err;
+      }
+      await this.#postProcess(table);
+      return balance;
+    });
+  }
+
+  topUp(tableId, userId, chips) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      const seat = table.getSeat(userId);
+      if (!seat) throw new Error('Not seated at this table');
+      const before = { chips: seat.chips, sittingOut: seat.sittingOut };
+      table.addChips(userId, chips);
+      let balance;
+      try {
+        balance = await store.topUp({ tableId, userId, chips });
+      } catch (err) {
+        Object.assign(seat, before);
+        this.onChange?.(tableId);
+        throw err;
+      }
+      await this.#postProcess(table);
+      return balance;
+    });
+  }
+
+  leave(tableId, userId) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      const seat = table.getSeat(userId);
+      const seatIdx = table.seats.indexOf(seat);
+      const result = table.leave(userId);
+      if (result === null) {
+        // Mid-hand: cashed out in the boundary sync once the hand completes,
+        // which #postProcess picks up if the auto-fold chain just ended it.
+        await this.#postProcess(table);
+        return { pending: true };
+      }
+      let balance;
+      try {
+        balance = await store.cashOut({ tableId, userId, chips: result.chips });
+      } catch (err) {
+        table.seats[seatIdx] = seat;
+        throw err;
+      }
+      await this.#postProcess(table);
+      return { pending: false, chips: result.chips, balance };
+    });
+  }
+
+  act(tableId, userId, action) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      table.act(userId, action);
+      await this.#postProcess(table);
+    });
+  }
+
+  setPresence(tableId, userId, connected) {
+    const table = this.tables.get(tableId);
+    if (!table) return Promise.resolve();
+    return this.#run(tableId, async () => {
+      if (!table.getSeat(userId)) return;
+      table.setConnected(userId, connected);
+      await this.#postProcess(table);
+    });
+  }
+
+  async #postProcess(table) {
+    if (table.handComplete() && !table.hand.settled) {
+      const seats = table.seats
+        .filter(Boolean)
+        .map((s) => ({ userId: s.userId, chips: s.chips }));
+      try {
+        await store.syncHandBoundary({ tableId: table.id, seats, settlements: table.settlements });
+        table.hand.settled = true;
+        table.takeSettlements();
+      } catch (err) {
+        // Settlements and the unsettled flag stay in place; the next boundary
+        // sync persists a superseding snapshot, so no funds are lost.
+        console.error(`boundary sync failed for table ${table.id}, will retry:`, err);
+      }
+    }
+    this.#armTimers(table);
+    this.onChange?.(table.id);
+  }
+
+  #armTimers(table) {
+    clearTimeout(this.actionTimers.get(table.id));
+    this.actionTimers.delete(table.id);
+
+    if (table.hand && table.hand.phase === 'acting') {
+      clearTimeout(this.nextHandTimers.get(table.id));
+      this.nextHandTimers.delete(table.id);
+
+      const actorId = table.hand.currentActorId();
+      const delay = table.getSeat(actorId)?.connected
+        ? this.actionTimeoutMs
+        : this.disconnectedTimeoutMs;
+      const timer = setTimeout(() => {
+        this.#run(table.id, async () => {
+          if (table.autoAct(actorId)) await this.#postProcess(table);
+        }).catch((err) => console.error('autoAct failed:', err));
+      }, delay);
+      this.actionTimers.set(table.id, timer);
+      return;
+    }
+
+    if (table.canStartHand() && !this.nextHandTimers.has(table.id)) {
+      const timer = setTimeout(() => {
+        this.nextHandTimers.delete(table.id);
+        this.#run(table.id, async () => {
+          if (!table.canStartHand()) return;
+          table.startHand();
+          await this.#postProcess(table);
+        }).catch((err) => console.error('startHand failed:', err));
+      }, this.nextHandDelayMs);
+      this.nextHandTimers.set(table.id, timer);
+    }
+  }
+}

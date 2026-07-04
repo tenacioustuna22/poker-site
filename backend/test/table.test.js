@@ -118,12 +118,27 @@ test('leave mid-hand defers cashout and auto-folds on their turn', () => {
   assert.deepEqual(t.takeSettlements(), []);
 });
 
-test('disconnect keeps seat and chips', () => {
+test('disconnect keeps seat and chips, sitting out until reconnect', () => {
   const t = makeTable();
   seatThree(t);
   t.setConnected('cara', false);
   assert.equal(t.seats[2].connected, false);
   assert.equal(t.seats[2].chips, 2000);
+  assert.equal(t.seats[2].sittingOut, true);
+  t.setConnected('cara', true);
+  assert.equal(t.seats[2].sittingOut, false);
+});
+
+test('mid-hand disconnect stays dealt in, sits out at the hand boundary', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.startHand();
+  t.setConnected('cara', false);
+  assert.equal(t.seats[2].sittingOut, false);
+  assert.equal(t.hand.players.some((p) => p.id === 'cara'), true);
+  playCheckdown(t);
+  assert.equal(t.handComplete(), true);
+  assert.equal(t.seats[2].sittingOut, true);
 });
 
 test('busted player sits out and is excluded from the next hand', () => {

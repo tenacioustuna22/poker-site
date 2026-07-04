@@ -1,8 +1,20 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { query } from '../db/pool.js';
+import { deposit } from '../db/tableStore.js';
 
 const router = Router();
+
+const MAX_DEPOSIT = 10000;
+
+router.post('/deposit', requireAuth, async (req, res) => {
+  const amount = Number(req.body?.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_DEPOSIT) {
+    return res.status(400).json({ error: `Deposit must be between 0.01 and ${MAX_DEPOSIT} tokens` });
+  }
+  const balance = await deposit({ userId: req.userId, amount: amount.toFixed(2) });
+  return res.json({ token_balance: balance });
+});
 
 router.get('/me', requireAuth, async (req, res) => {
   const { rows } = await query(

@@ -1,0 +1,123 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setupTestDb, createUser, getBalance, getSeat } from './helpers/testDb.js';
+
+let pool;
+let TableManager;
+let alice;
+let bob;
+let tableId;
+const managers = [];
+
+async function newManager() {
+  const m = new TableManager({ nextHandDelayMs: 25, actionTimeoutMs: 5000, disconnectedTimeoutMs: 5000 });
+  await m.init();
+  managers.push(m);
+  return m;
+}
+
+async function until(fn, timeout = 2000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (fn()) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error('Timed out waiting for condition');
+}
+
+before(async () => {
+  pool = await setupTestDb('poker_test_manager');
+  ({ TableManager } = await import('../src/game/tableManager.js'));
+  alice = await createUser(pool, 'alice', '50.00');
+  bob = await createUser(pool, 'bob', '50.00');
+  const { rows } = await pool.query(
+    `INSERT INTO tables (name, small_blind, big_blind, min_buy_in, max_buy_in)
+     VALUES ('Test', 10, 20, 1000, 4000) RETURNING id`
+  );
+  tableId = rows[0].id;
+});
+
+after(async () => {
+  for (const m of managers) m.stop();
+  await pool.end();
+});
+
+test('buy-ins debit tokens, a hand plays, and stacks sync to the DB at the boundary', async () => {
+  const m = await newManager();
+  const table = m.tables.get(tableId);
+
+  assert.equal(await m.sit(tableId, alice, 'alice', 0, 2000), '30.00');
+  assert.equal(await m.sit(tableId, bob, 'bob', 1, 2000), '30.00');
+
+  await until(() => table.hand !== null);
+  const actor = table.hand.currentActorId();
+  await m.act(tableId, actor, { type: 'fold' });
+  m.stop();
+
+  assert.equal(table.handComplete(), true);
+  assert.equal(actor, alice);
+  assert.equal((await getSeat(pool, tableId, alice)).chips, 1990);
+  assert.equal((await getSeat(pool, tableId, bob)).chips, 2010);
+  assert.equal(await getBalance(pool, alice), '30.00');
+  assert.equal(await getBalance(pool, bob), '30.00');
+});
+
+test('restart restores seats from the boundary, sitting out until players return', async () => {
+  const m = await newManager();
+  const table = m.tables.get(tableId);
+  m.stop();
+
+  const seats = table.seats.filter(Boolean);
+  assert.equal(seats.length, 2);
+  for (const s of seats) {
+    assert.equal(s.sittingOut, true);
+    assert.equal(s.connected, false);
+  }
+  assert.equal(table.seats[0].chips, 1990);
+  assert.equal(table.seats[1].chips, 2010);
+  assert.equal(table.hand, null);
+});
+
+test('mid-hand leave settles the leaver to tokens at the hand boundary', async () => {
+  const m = await newManager();
+  const table = m.tables.get(tableId);
+
+  await m.setPresence(tableId, alice, true);
+  await m.setPresence(tableId, bob, true);
+  await until(() => table.hand !== null);
+
+  const actor = table.hand.currentActorId();
+  assert.equal(actor, alice);
+  const result = await m.leave(tableId, alice);
+  m.stop();
+
+  assert.deepEqual(result, { pending: true });
+  assert.equal(table.handComplete(), true);
+  assert.equal(await getSeat(pool, tableId, alice), null);
+  assert.equal(await getBalance(pool, alice), '49.80');
+  assert.equal((await getSeat(pool, tableId, bob)).chips, 2020);
+});
+
+test('a crash mid-hand voids the hand: chips revert to the last boundary', async () => {
+  const m = await newManager();
+  const table = m.tables.get(tableId);
+
+  await m.setPresence(tableId, bob, true);
+  assert.equal(await m.sit(tableId, alice, 'alice', 0, 1000), '39.80');
+  await until(() => table.hand !== null);
+
+  const actor = table.hand.currentActorId();
+  await m.act(tableId, actor, { type: 'raise', to: 100 });
+  assert.notEqual(table.state(alice).seats[0].chips, 1000);
+  m.stop();
+
+  const m2 = await newManager();
+  const t2 = m2.tables.get(tableId);
+  m2.stop();
+
+  assert.equal(t2.hand, null);
+  assert.equal(t2.seats[0].chips, 1000);
+  assert.equal(t2.seats[1].chips, 2020);
+  assert.equal(await getBalance(pool, alice), '39.80');
+  assert.equal(await getBalance(pool, bob), '30.00');
+});

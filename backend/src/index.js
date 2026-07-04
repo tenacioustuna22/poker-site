@@ -6,10 +6,21 @@ import { Server } from 'socket.io';
 
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
+import tablesRouter from './routes/tables.js';
 import { pool } from './db/pool.js';
+import { TableManager } from './game/tableManager.js';
+import { attachTableSockets } from './sockets/tables.js';
 
 const PORT = process.env.PORT || 4000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+
+const manager = new TableManager();
+try {
+  await manager.init();
+} catch (err) {
+  console.error('Failed to load tables — is Postgres running and migrated?', err.message);
+  process.exit(1);
+}
 
 const app = express();
 app.use(cors({ origin: CLIENT_ORIGIN }));
@@ -26,6 +37,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/tables', tablesRouter(manager));
 
 app.use((err, _req, res, _next) => {
   console.error(err);
@@ -35,10 +47,7 @@ app.use((err, _req, res, _next) => {
 const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: CLIENT_ORIGIN } });
 
-io.on('connection', (socket) => {
-  console.log('socket connected:', socket.id);
-  socket.on('disconnect', () => console.log('socket disconnected:', socket.id));
-});
+attachTableSockets(io, manager);
 
 httpServer.listen(PORT, () => {
   console.log(`Server listening on http://localhost:${PORT}`);
