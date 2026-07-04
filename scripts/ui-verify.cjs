@@ -1,0 +1,134 @@
+// Drives the real lobby + table UI with two players and saves screenshots.
+const puppeteer = require('puppeteer');
+
+const API = 'http://localhost:4000';
+const APP = 'http://localhost:5173';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function registerAndFund(username) {
+  let res = await fetch(`${API}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username, password: 'password1' }),
+  });
+  if (res.status === 409) {
+    res = await fetch(`${API}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username, password: 'password1' }),
+    });
+  }
+  const { token } = await res.json();
+  await fetch(`${API}/api/users/deposit`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ amount: 100 }),
+  });
+  return token;
+}
+
+// Each player gets an isolated context: tabs in one profile share
+// localStorage, so a second signed-in tab would overwrite the first's token.
+async function openAs(context, token, name) {
+  const page = await context.newPage();
+  page.on('pageerror', (e) => console.log(`[${name} pageerror]`, e.message.slice(0, 200)));
+  await page.setViewport({ width: 1280, height: 800 });
+  await page.goto(APP, { waitUntil: 'domcontentloaded' });
+  await page.evaluate((t) => localStorage.setItem('token', t), token);
+  return page;
+}
+
+// Clicks in a single evaluate round-trip so re-renders can't stale a handle.
+const clickByText = (page, selector, text) =>
+  page.evaluate(
+    (sel, txt) => {
+      const el = [...document.querySelectorAll(sel)].find((e) => e.textContent.includes(txt));
+      if (el) el.click();
+      return Boolean(el);
+    },
+    selector,
+    text
+  );
+
+// Polls over the protocol instead of waitForSelector: rAF-based in-page
+// waiting stalls in tabs Chrome has throttled as occluded.
+async function waitFor(page, selector, timeout = 8000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await page.evaluate((s) => Boolean(document.querySelector(s)), selector)) return;
+    await sleep(150);
+  }
+  throw new Error(`Timed out waiting for ${selector}`);
+}
+
+async function sit(page, name) {
+  await page.bringToFront();
+  await waitFor(page, '.seat__take, .seat--me');
+  if (await page.evaluate(() => Boolean(document.querySelector('.seat--me')))) {
+    console.log(`${name} already seated (leftover from a previous run)`);
+    return;
+  }
+  await page.evaluate(() => document.querySelector('.seat__take').click());
+  await waitFor(page, '.modal .act--brass', 4000);
+  await page.evaluate(() => document.querySelector('.modal .act--brass').click());
+  await waitFor(page, '.seat--me', 5000);
+  console.log(`${name} seated`);
+}
+
+(async () => {
+  const tokenA = await registerAndFund('ui_alice');
+  const tokenB = await registerAndFund('ui_bob');
+
+  const browser = await puppeteer.launch({ protocolTimeout: 20000 });
+  const a = await openAs(await browser.createBrowserContext(), tokenA, 'A');
+  const b = await openAs(await browser.createBrowserContext(), tokenB, 'B');
+
+  await a.bringToFront();
+  await a.goto(`${APP}/lobby`, { waitUntil: 'networkidle0' });
+  await waitFor(a, '.room-row');
+  await a.screenshot({ path: 'screenshots/lobby.png' });
+  console.log('saved lobby.png');
+
+  await a.evaluate(() => document.querySelector('.room-row').click());
+  await waitFor(a, '.oval');
+  console.log('A on table page via lobby row');
+  await b.goto(`${APP}/table/1`, { waitUntil: 'domcontentloaded' });
+  await waitFor(b, '.oval');
+
+  await sit(a, 'A');
+  await sit(b, 'B');
+  await a.bringToFront();
+  await a.screenshot({ path: 'screenshots/table-seated.png' });
+  console.log('saved table-seated.png (pre-hand)');
+
+  await a.bringToFront();
+  await sleep(5200);
+  const actorPage = (await a.$('.dock__actions')) ? a : b;
+  await actorPage.bringToFront();
+  const raised = await clickByText(actorPage, '.dock__actions .act', 'Raise to');
+  if (!raised) await clickByText(actorPage, '.dock__actions .act', 'Check');
+  console.log(raised ? 'raised' : 'checked');
+  await sleep(700);
+
+  await a.bringToFront();
+  await a.screenshot({ path: 'screenshots/table-hand-a.png' });
+  await b.bringToFront();
+  await b.screenshot({ path: 'screenshots/table-hand-b.png' });
+  console.log('saved table-hand-a.png / table-hand-b.png (mid-hand)');
+
+  for (const [p, name] of [[b, 'B'], [a, 'A']]) {
+    await p.bringToFront();
+    await clickByText(p, '.tbl__mini--leave', 'Leave table');
+    await sleep(800);
+    console.log(`${name} left`);
+  }
+  await a.bringToFront();
+  await waitFor(a, '.room-row');
+  await a.screenshot({ path: 'screenshots/lobby-after.png' });
+  console.log('saved lobby-after.png');
+
+  await browser.close();
+})().catch((err) => {
+  console.error('FAILED:', err.message);
+  process.exit(1);
+});

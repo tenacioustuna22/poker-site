@@ -1,0 +1,432 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { connectSocket, emitWithAck } from '../socket';
+import { fmt } from '../money';
+import './table.css';
+
+const SLOTS = [
+  [50, 103], [16, 93], [-1, 56], [8, 10], [34, -3], [66, -3], [92, 10], [101, 56],
+];
+const lerp = (a, b, t) => a + (b - a) * t;
+const toward = ([x, y], t) => [lerp(x, 50, t), lerp(y, 50, t)];
+
+const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
+
+function PlayingCard({ code, big = false }) {
+  if (!code) {
+    return <span className={`pcard pcard--back ${big ? 'pcard--big' : ''}`} aria-label="Face-down card" />;
+  }
+  const rankChar = code.slice(0, -1);
+  const rank = rankChar === 'T' ? '10' : rankChar;
+  const suit = code.slice(-1);
+  const red = suit === 'h' || suit === 'd';
+  return (
+    <span className={`pcard ${red ? 'pcard--red' : ''} ${big ? 'pcard--big' : ''}`} aria-label={`${rank} of ${suit}`}>
+      <b>{rank}</b>
+      <i>{SUIT_GLYPH[suit]}</i>
+    </span>
+  );
+}
+
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake }) {
+  const [x, y] = slot;
+  const style = { left: `${x}%`, top: `${y}%` };
+
+  if (!seat) {
+    return (
+      <div className="seat seat--open" style={style}>
+        {canTake ? (
+          <button type="button" className="seat__take" onClick={onTake}>
+            Take this seat
+          </button>
+        ) : (
+          <span className="seat__openLabel">Open</span>
+        )}
+      </div>
+    );
+  }
+
+  const folded = handPlayer?.folded;
+  const inHand = handPlayer && !folded;
+  const showCards = inHand && !isMe;
+  const holes = handPlayer?.hole;
+
+  return (
+    <div
+      className={`seat ${isMe ? 'seat--me' : ''} ${folded || seat.sittingOut ? 'seat--dim' : ''}`}
+      style={style}
+    >
+      {showCards && (
+        <span className="seat__cards">
+          {showdown && holes ? (
+            <>
+              <PlayingCard code={holes[0]} />
+              <PlayingCard code={holes[1]} />
+            </>
+          ) : (
+            <>
+              <PlayingCard />
+              <PlayingCard />
+            </>
+          )}
+        </span>
+      )}
+      <div className={`seat__bubble ${isActor ? 'seat__bubble--actor' : ''}`}>
+        <span className="seat__avatar" aria-hidden="true">
+          {seat.nickname.slice(0, 2).toUpperCase()}
+        </span>
+        <span className="seat__meta">
+          <span className="seat__name">{seat.nickname}</span>
+          <span className="seat__stack">{fmt(seat.chips)}</span>
+        </span>
+      </div>
+      {seat.sittingOut && <span className="seat__tag">Sitting out</span>}
+      {!seat.connected && !seat.sittingOut && <span className="seat__tag">Away</span>}
+      {handPlayer?.allIn && !folded && <span className="seat__tag seat__tag--allin">All-in</span>}
+    </div>
+  );
+}
+
+function AmountModal({ title, note, min, max, initial, submitLabel, onSubmit, onClose, error, busy }) {
+  const [chips, setChips] = useState(initial);
+  const clamp = (v) => Math.max(min, Math.min(max, v));
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="modal__card">
+        <h2 className="modal__title">{title}</h2>
+        <p className="modal__note">{note}</p>
+        <p className="modal__amount">{fmt(chips)}</p>
+        <input
+          className="modal__slider"
+          type="range"
+          min={min}
+          max={max}
+          step={100}
+          value={chips}
+          onChange={(e) => setChips(clamp(Number(e.target.value)))}
+          aria-label="Amount"
+        />
+        <div className="modal__range">
+          <span>{fmt(min)}</span>
+          <span>{fmt(max)}</span>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="modal__actions">
+          <button type="button" className="act act--ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button type="button" className="act act--brass" onClick={() => onSubmit(chips)} disabled={busy}>
+            {busy ? 'One moment…' : submitLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function TablePage({ token, user, onUser }) {
+  const { tableId } = useParams();
+  const navigate = useNavigate();
+  const socketRef = useRef(null);
+  const [st, setSt] = useState(null);
+  const [toast, setToast] = useState('');
+  const [buySeat, setBuySeat] = useState(null);
+  const [topUpOpen, setTopUpOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [raiseTo, setRaiseTo] = useState(0);
+
+  useEffect(() => {
+    const socket = connectSocket(token);
+    socketRef.current = socket;
+    socket.on('table:state', setSt);
+    socket.on('connect', () => {
+      emitWithAck(socket, 'table:join', { tableId: Number(tableId) })
+        .then((res) => setSt(res.state))
+        .catch((err) => setToast(err.message));
+    });
+    return () => socket.disconnect();
+  }, [token, tableId]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(''), 4000);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const mySeatIdx = st ? st.seats.findIndex((s) => s && s.userId === user.id) : -1;
+  const seated = mySeatIdx !== -1;
+  const hand = st?.hand;
+  const handRunning = hand && hand.phase !== 'complete';
+  const legal = st?.legal;
+  const myTurn = handRunning && hand.actor === user.id && legal;
+  const showdown = hand?.phase === 'complete' && hand.result?.reason === 'showdown';
+  const result = hand?.phase === 'complete' ? hand.result : null;
+
+  const minRaise = legal?.raise ? legal.raise.minTo : 0;
+  useEffect(() => {
+    if (myTurn && legal?.raise) setRaiseTo(legal.raise.minTo);
+  }, [myTurn, minRaise]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nickname = useMemo(() => {
+    const bySeat = new Map(st?.seats.filter(Boolean).map((s) => [s.userId, s.nickname]) ?? []);
+    return (id) => bySeat.get(id) ?? 'a player';
+  }, [st]);
+
+  async function send(event, payload, { onDone } = {}) {
+    setBusy(true);
+    setModalError('');
+    try {
+      const res = await emitWithAck(socketRef.current, event, { tableId: Number(tableId), ...payload });
+      if (res.balance !== undefined) onUser({ ...user, token_balance: res.balance });
+      onDone?.(res);
+    } catch (err) {
+      if (buySeat !== null || topUpOpen) setModalError(err.message);
+      else setToast(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const act = (action) => send('table:act', { action });
+
+  function leaveTable() {
+    send('table:leave', {}, { onDone: () => navigate('/lobby') });
+  }
+
+  if (!st) {
+    return (
+      <div className="tbl">
+        <div className="stage__felt" aria-hidden="true" />
+        <p className="tbl__loading">Pulling up a chair…</p>
+      </div>
+    );
+  }
+
+  const n = st.seats.length;
+  const rot = seated ? mySeatIdx : 0;
+  const slotFor = (i) => SLOTS[((i - rot + n) % n) % 8];
+  const handPlayerOf = (userId) => hand?.players.find((p) => p.id === userId) ?? null;
+  const me = handPlayerOf(user.id);
+  const board = hand?.board ?? [];
+  const actorName = handRunning && hand.actor !== user.id ? nickname(hand.actor) : null;
+  const activeCount = st.seats.filter((s) => s && !s.sittingOut).length;
+
+  return (
+    <div className="tbl">
+      <div className="stage__felt" aria-hidden="true" />
+
+      <header className="tbl__bar">
+        <div className="tbl__bar-left">
+          <Link className="tbl__back" to="/lobby">‹ Lobby</Link>
+          <span className="tbl__name">{st.name}</span>
+          <span className="tbl__blinds">{fmt(st.smallBlind)} / {fmt(st.bigBlind)}</span>
+        </div>
+        {seated && (
+          <div className="tbl__bar-right">
+            <button
+              type="button"
+              className="tbl__mini"
+              onClick={() => { setModalError(''); setTopUpOpen(true); }}
+              disabled={st.seats[mySeatIdx].chips >= st.maxBuyIn}
+            >
+              Add chips
+            </button>
+            <button type="button" className="tbl__mini tbl__mini--leave" onClick={leaveTable}>
+              Leave table
+            </button>
+          </div>
+        )}
+      </header>
+
+      <div className="tbl__felt-area">
+        <div className="oval">
+          <div className="oval__brand" aria-hidden="true">♠ No Rake Club</div>
+
+          {hand && (
+            <>
+              <div className="oval__pot">
+                <span className="oval__pot-label">Pot</span>
+                <span className="oval__pot-amount">{fmt(hand.pot)}</span>
+                {hand.pot > 0 && <span className="oval__pot-zero">0.00 raked</span>}
+              </div>
+              <div className="oval__board">
+                {board.map((c, i) => (
+                  <span className="oval__board-card" key={`${c}-${i}`}>
+                    <PlayingCard code={c} big />
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+
+          {!hand && (
+            <p className="oval__idle">
+              {activeCount >= 2 ? 'Shuffling up — next hand is moments away.' : 'Waiting for one more player.'}
+            </p>
+          )}
+
+          {result && (
+            <div className="oval__result" role="status">
+              {result.winners.map((w) => (
+                <p key={w.playerId} className="oval__result-line">
+                  <b>{nickname(w.playerId)}</b> wins {fmt(w.amount)}
+                  {w.hand ? ` — ${w.hand}` : ''}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {/* Street bets, placed between each seat and the pot */}
+          {handRunning &&
+            hand.players.map((p) => {
+              const seatIdx = st.seats.findIndex((s) => s && s.userId === p.id);
+              if (seatIdx === -1 || p.streetContributed === 0) return null;
+              const slot = slotFor(seatIdx);
+              const [bx, by] = toward(slot, slot[1] > 90 ? 0.68 : 0.52);
+              return (
+                <span className="oval__bet" key={p.id} style={{ left: `${bx}%`, top: `${by}%` }}>
+                  {fmt(p.streetContributed)}
+                </span>
+              );
+            })}
+
+          {st.button >= 0 && st.seats[st.button] && (() => {
+            const slot = slotFor(st.button);
+            const atBottom = slot[1] > 90;
+            const [dx, dy] = toward(slot, atBottom ? 0.5 : 0.38);
+            return (
+              <span
+                className="oval__dealer"
+                style={{ left: `${dx + (atBottom ? -10 : 0)}%`, top: `${dy}%` }}
+                aria-hidden="true"
+              >
+                D
+              </span>
+            );
+          })()}
+
+          {st.seats.map((seat, i) => (
+            <Seat
+              key={i}
+              seat={seat}
+              slot={slotFor(i)}
+              isMe={i === mySeatIdx}
+              isActor={handRunning && seat && hand.actor === seat.userId}
+              handPlayer={seat ? handPlayerOf(seat.userId) : null}
+              showdown={showdown}
+              canTake={!seated}
+              onTake={() => { setModalError(''); setBuySeat(i); }}
+            />
+          ))}
+
+          {me && !me.folded && me.hole && (
+            <div className="tbl__myCards">
+              <PlayingCard code={me.hole[0]} big />
+              <PlayingCard code={me.hole[1]} big />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <footer className="tbl__dock">
+        {!seated && <p className="tbl__hint">Pick an open seat to join the game.</p>}
+        {seated && !handRunning && (
+          <p className="tbl__hint">
+            {activeCount >= 2 ? 'Next hand is on the way…' : 'Waiting for another player to sit down.'}
+          </p>
+        )}
+        {seated && handRunning && !myTurn && (
+          <p className="tbl__hint">{me && !me.folded ? `Waiting on ${actorName}…` : 'Hand in progress.'}</p>
+        )}
+        {myTurn && (
+          <div className="dock__actions">
+            <button type="button" className="act act--fold" onClick={() => act({ type: 'fold' })} disabled={busy}>
+              Fold
+            </button>
+            {legal.check && (
+              <button type="button" className="act act--flat" onClick={() => act({ type: 'check' })} disabled={busy}>
+                Check
+              </button>
+            )}
+            {legal.call && (
+              <button type="button" className="act act--flat" onClick={() => act({ type: 'call' })} disabled={busy}>
+                Call {fmt(legal.call)}
+              </button>
+            )}
+            {legal.raise && (
+              <div className="dock__raise">
+                <div className="dock__slider-row">
+                  <input
+                    className="dock__slider"
+                    type="range"
+                    min={legal.raise.minTo}
+                    max={legal.raise.maxTo}
+                    step={st.smallBlind}
+                    value={Math.min(raiseTo, legal.raise.maxTo)}
+                    onChange={(e) => setRaiseTo(Number(e.target.value))}
+                    aria-label="Raise amount"
+                  />
+                  <button
+                    type="button"
+                    className="dock__allin"
+                    onClick={() => setRaiseTo(legal.raise.maxTo)}
+                  >
+                    All-in
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="act act--brass"
+                  disabled={busy}
+                  onClick={() =>
+                    act({
+                      type: 'raise',
+                      to: Math.max(legal.raise.minTo, Math.min(raiseTo, legal.raise.maxTo)),
+                    })
+                  }
+                >
+                  Raise to {fmt(Math.max(legal.raise.minTo, Math.min(raiseTo, legal.raise.maxTo)))}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </footer>
+
+      {toast && <p className="tbl__toast" role="alert">{toast}</p>}
+
+      {buySeat !== null && (
+        <AmountModal
+          title={`Buy in — seat ${buySeat + 1}`}
+          note={`You have ${Number(user.token_balance).toFixed(2)} tokens. Chips convert back to tokens when you leave.`}
+          min={st.minBuyIn}
+          max={st.maxBuyIn}
+          initial={Math.min(st.maxBuyIn, st.minBuyIn * 2)}
+          submitLabel="Take seat"
+          busy={busy}
+          error={modalError}
+          onClose={() => setBuySeat(null)}
+          onSubmit={(chips) =>
+            send('table:sit', { seatIdx: buySeat, buyIn: chips }, { onDone: () => setBuySeat(null) })
+          }
+        />
+      )}
+
+      {topUpOpen && seated && (
+        <AmountModal
+          title="Add chips"
+          note={`You have ${Number(user.token_balance).toFixed(2)} tokens. Top-ups apply between hands.`}
+          min={100}
+          max={Math.max(100, st.maxBuyIn - st.seats[mySeatIdx].chips)}
+          initial={Math.max(100, st.maxBuyIn - st.seats[mySeatIdx].chips)}
+          submitLabel="Add chips"
+          busy={busy}
+          error={modalError}
+          onClose={() => setTopUpOpen(false)}
+          onSubmit={(chips) => send('table:topUp', { chips }, { onDone: () => setTopUpOpen(false) })}
+        />
+      )}
+    </div>
+  );
+}
