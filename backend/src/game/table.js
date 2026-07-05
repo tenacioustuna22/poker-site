@@ -89,7 +89,18 @@ export class Table {
     }
 
     this.seats[idx] = null;
+    this.#clearStaleHand();
     return { userId, chips: seat.chips };
+  }
+
+  // A finished hand stays visible so its result can be shown, but once no
+  // participant is left it would only confuse fresh sitters. Pending
+  // settlements must be drained first — clearing the hand earlier would let
+  // the boundary sync that persists them be skipped.
+  #clearStaleHand() {
+    if (!this.handComplete() || this.settlements.length > 0) return;
+    const anyParticipantSeated = this.hand.players.some((p) => this.#seatOf(p.id) !== -1);
+    if (!anyParticipantSeated) this.hand = null;
   }
 
   setConnected(userId, connected) {
@@ -193,11 +204,13 @@ export class Table {
         this.settlements.push({ userId: p.id, chips: p.stack });
       }
     }
+    this.#clearStaleHand();
   }
 
   takeSettlements() {
     const out = this.settlements;
     this.settlements = [];
+    this.#clearStaleHand();
     return out;
   }
 

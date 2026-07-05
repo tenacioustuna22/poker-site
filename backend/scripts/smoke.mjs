@@ -96,7 +96,13 @@ await api('/users/deposit', { amount: 50 }, b.token);
 
 const { tables } = await api('/tables', null, a.token);
 console.log('lobby:', tables.map((t) => `${t.id}:${t.name} ${t.players}p`).join(', '));
-const tableId = tables[0].id;
+// Real players may be seated on the dev DB — pick a table with room and
+// whatever seats are actually open.
+const table = tables.find((t) => t.seats.filter((taken) => !taken).length >= 2 && !t.handRunning);
+if (!table) throw new Error('No table with two open seats');
+const tableId = table.id;
+const [seatA, seatB] = table.seats.flatMap((taken, i) => (taken ? [] : [i]));
+console.log(`using ${table.name}, seats ${seatA} and ${seatB}`);
 
 const sa = await connect(a.token);
 const sb = await connect(b.token);
@@ -107,8 +113,8 @@ sb.on('table:state', (s) => (states.b = s));
 
 await emit(sa, 'table:join', { tableId });
 await emit(sb, 'table:join', { tableId });
-await emit(sa, 'table:sit', { tableId, seatIdx: 0, buyIn: 2000 });
-const sitB = await emit(sb, 'table:sit', { tableId, seatIdx: 1, buyIn: 2000 });
+await emit(sa, 'table:sit', { tableId, seatIdx: seatA, buyIn: 2000 });
+const sitB = await emit(sb, 'table:sit', { tableId, seatIdx: seatB, buyIn: 2000 });
 check('buy-in balance after two 20.00 buy-ins', sitB.balance, '30.00');
 
 await sleep(4600);
@@ -124,10 +130,10 @@ console.log('raised to 100 mid-hand; killing server now');
 server.kill('SIGKILL');
 await sleep(500);
 
-const seatA = await dbRow(`SELECT chips FROM table_seats WHERE table_id=$1 AND user_id=$2`, [tableId, a.user.id]);
-const seatB = await dbRow(`SELECT chips FROM table_seats WHERE table_id=$1 AND user_id=$2`, [tableId, b.user.id]);
-check('crash: A chips reverted to boundary', seatA.chips, 2000);
-check('crash: B chips reverted to boundary', seatB.chips, 2000);
+const rowA = await dbRow(`SELECT chips FROM table_seats WHERE table_id=$1 AND user_id=$2`, [tableId, a.user.id]);
+const rowB = await dbRow(`SELECT chips FROM table_seats WHERE table_id=$1 AND user_id=$2`, [tableId, b.user.id]);
+check('crash: A chips reverted to boundary', rowA.chips, 2000);
+check('crash: B chips reverted to boundary', rowB.chips, 2000);
 const balA = await dbRow(`SELECT token_balance FROM users WHERE id=$1`, [a.user.id]);
 check('crash: A token balance intact', balA.token_balance, '30.00');
 
@@ -144,8 +150,8 @@ sb2.on('table:state', (s) => (states.b = s));
 
 const joinA = await emit(sa2, 'table:join', { tableId });
 check('restore: hand voided', joinA.state.hand, null);
-check('restore: A seat chips at boundary', joinA.state.seats[0].chips, 2000);
-check('restore: B still sitting out', joinA.state.seats[1].sittingOut, true);
+check('restore: A seat chips at boundary', joinA.state.seats[seatA].chips, 2000);
+check('restore: B still sitting out', joinA.state.seats[seatB].sittingOut, true);
 
 await emit(sb2, 'table:join', { tableId });
 await sleep(4600);
