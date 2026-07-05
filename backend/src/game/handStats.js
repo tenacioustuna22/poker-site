@@ -1,0 +1,46 @@
+// Derives per-player stat flags from a completed hand, for the profile
+// stats the PRD tracks: VPIP, PFR, flop c-bet, WTSD, hands won.
+export function deriveHandStats(hand) {
+  if (hand.phase !== 'complete') throw new Error('Hand is not complete');
+
+  const actions = hand.events.filter((e) => e.type === 'action');
+  const preflop = actions.filter((a) => a.street === 'preflop');
+  const flop = actions.filter((a) => a.street === 'flop');
+  const flopDealt = hand.board.length >= 3;
+  const preflopFolds = new Set(preflop.filter((a) => a.action === 'fold').map((a) => a.playerId));
+  const aggressorId = [...preflop].reverse().find((a) => a.action === 'raise')?.playerId ?? null;
+
+  // C-bet: the preflop aggressor opens the betting on the flop. If someone
+  // bets into them first, the opportunity is gone.
+  let cbetOpp = false;
+  let cbet = false;
+  if (aggressorId && flopDealt) {
+    for (const a of flop) {
+      if (a.playerId === aggressorId) {
+        cbetOpp = true;
+        cbet = a.action === 'raise';
+        break;
+      }
+      if (a.action === 'raise') break;
+    }
+  }
+
+  const winners = new Map((hand.result.winners ?? []).map((w) => [w.playerId, w.amount]));
+  const showdownIds = new Set((hand.result.showdown ?? []).map((s) => s.playerId));
+
+  return hand.players.map((p) => {
+    const mine = preflop.filter((a) => a.playerId === p.id);
+    const sawFlop = flopDealt && !preflopFolds.has(p.id);
+    return {
+      userId: p.id,
+      vpip: mine.some((a) => a.action === 'call' || a.action === 'raise'),
+      pfr: mine.some((a) => a.action === 'raise'),
+      sawFlop,
+      cbetOpp: cbetOpp && p.id === aggressorId,
+      cbet: cbet && p.id === aggressorId,
+      showdown: sawFlop && showdownIds.has(p.id),
+      won: (winners.get(p.id) ?? 0) > 0,
+      chipsDelta: (winners.get(p.id) ?? 0) - p.contributed,
+    };
+  });
+}

@@ -81,10 +81,10 @@ export async function cashOut({ tableId, userId, chips }) {
   });
 }
 
-// Called once per completed hand: persists every remaining stack and settles
-// players who left mid-hand, atomically. This is the durable boundary that
-// crash recovery reverts to.
-export async function syncHandBoundary({ tableId, seats, settlements }) {
+// Called once per completed hand: persists every remaining stack, settles
+// players who left mid-hand, and records the hand history, atomically. This
+// is the durable boundary that crash recovery reverts to.
+export async function syncHandBoundary({ tableId, seats, settlements, hand }) {
   await withTransaction(async (client) => {
     for (const seat of seats) {
       await client.query(
@@ -100,7 +100,39 @@ export async function syncHandBoundary({ tableId, seats, settlements }) {
       ]);
       await creditTokens(client, s.userId, s.chips, 'cash_out', tableId);
     }
+    if (hand) {
+      const { rows } = await client.query(
+        `INSERT INTO hands (table_id, board, pot, result) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [tableId, hand.board, hand.pot, JSON.stringify(hand.result)]
+      );
+      for (const p of hand.players) {
+        await client.query(
+          `INSERT INTO hand_players
+             (hand_id, user_id, vpip, pfr, saw_flop, cbet_opp, cbet, showdown, won, chips_delta)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [rows[0].id, p.userId, p.vpip, p.pfr, p.sawFlop, p.cbetOpp, p.cbet, p.showdown, p.won, p.chipsDelta]
+        );
+      }
+    }
   });
+}
+
+export async function userStats(userId) {
+  const { rows } = await pool.query(
+    `SELECT
+       count(*)::int                              AS hands_played,
+       count(*) FILTER (WHERE vpip)::int          AS hands_participated,
+       count(*) FILTER (WHERE won)::int           AS hands_won,
+       count(*) FILTER (WHERE pfr)::int           AS pfr_n,
+       count(*) FILTER (WHERE saw_flop)::int      AS saw_flop_n,
+       count(*) FILTER (WHERE cbet_opp)::int      AS cbet_opp_n,
+       count(*) FILTER (WHERE cbet)::int          AS cbet_n,
+       count(*) FILTER (WHERE showdown)::int      AS showdown_n,
+       coalesce(sum(chips_delta), 0)::int         AS net_chips
+     FROM hand_players WHERE user_id = $1`,
+    [userId]
+  );
+  return rows[0];
 }
 
 export async function deposit({ userId, amount }) {

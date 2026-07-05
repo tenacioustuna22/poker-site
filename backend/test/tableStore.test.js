@@ -79,3 +79,33 @@ test('deposit credits the balance', async () => {
   const balance = await store.deposit({ userId: bob, amount: '25.00' });
   assert.equal(balance, '30.00');
 });
+
+test('syncHandBoundary records hand history and userStats aggregates it', async () => {
+  const hand = {
+    board: ['As', 'Kd', '7c'],
+    pot: 120,
+    result: { reason: 'folds', winners: [{ playerId: alice, amount: 120 }] },
+    players: [
+      { userId: alice, vpip: true, pfr: true, sawFlop: true, cbetOpp: true, cbet: true, showdown: false, won: true, chipsDelta: 60 },
+      { userId: bob, vpip: true, pfr: false, sawFlop: true, cbetOpp: false, cbet: false, showdown: false, won: false, chipsDelta: -60 },
+    ],
+  };
+  await store.syncHandBoundary({ tableId, seats: [], settlements: [], hand });
+  await store.syncHandBoundary({ tableId, seats: [], settlements: [], hand });
+
+  const { rows } = await pool.query(`SELECT board, pot FROM hands WHERE table_id = $1`, [tableId]);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0].board, ['As', 'Kd', '7c']);
+
+  const stats = await store.userStats(alice);
+  assert.equal(stats.hands_played, 2);
+  assert.equal(stats.hands_participated, 2);
+  assert.equal(stats.hands_won, 2);
+  assert.equal(stats.pfr_n, 2);
+  assert.equal(stats.cbet_opp_n, 2);
+  assert.equal(stats.net_chips, 120);
+
+  const fresh = await store.userStats(999999);
+  assert.equal(fresh.hands_played, 0);
+  assert.equal(fresh.net_chips, 0);
+});

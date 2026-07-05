@@ -17,7 +17,7 @@ export async function setupTestDb(dbName) {
   const schema = readFileSync(new URL('../../src/db/schema.sql', import.meta.url), 'utf8');
   await pool.query(schema);
   await pool.query(
-    'TRUNCATE token_transactions, table_seats, tables, users RESTART IDENTITY CASCADE'
+    'TRUNCATE hand_players, hands, token_transactions, table_seats, tables, users RESTART IDENTITY CASCADE'
   );
   return pool;
 }

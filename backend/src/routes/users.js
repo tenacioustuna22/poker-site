@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { query } from '../db/pool.js';
-import { deposit } from '../db/tableStore.js';
+import { deposit, userStats } from '../db/tableStore.js';
 
 const router = Router();
 
@@ -14,6 +14,10 @@ router.post('/deposit', requireAuth, async (req, res) => {
   }
   const balance = await deposit({ userId: req.userId, amount: amount.toFixed(2) });
   return res.json({ token_balance: balance });
+});
+
+router.get('/me/stats', requireAuth, async (req, res) => {
+  return res.json({ stats: await userStats(req.userId) });
 });
 
 router.get('/me', requireAuth, async (req, res) => {

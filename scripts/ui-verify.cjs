@@ -127,6 +127,11 @@ async function sit(page, name) {
   await a.screenshot({ path: 'screenshots/lobby-after.png' });
   console.log('saved lobby-after.png');
 
+  await a.evaluate(() => document.querySelector('.lob__user').click());
+  await waitFor(a, '.profile__grid');
+  await a.screenshot({ path: 'screenshots/profile.png' });
+  console.log('saved profile.png');
+
   await browser.close();
 })().catch((err) => {
   console.error('FAILED:', err.message);

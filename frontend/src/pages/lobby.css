@@ -27,7 +27,17 @@
   font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--sage);
+  background: transparent;
+  border: 0;
+  padding: 0.3rem 0.4rem;
+  border-radius: 8px;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(143, 165, 152, 0.5);
+  text-underline-offset: 4px;
+  transition: color 0.18s;
 }
+.lob__user:hover { color: var(--brass-bright); }
+.lob__user:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
 .lob__signout {
   font-family: var(--font-body);
   font-size: 0.82rem;
@@ -291,6 +301,68 @@
   line-height: 1.45;
   color: var(--sage);
   margin: 0;
+}
+
+/* ---------- Profile modal ---------- */
+.profile__name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  margin: 0.2rem 0 1.2rem;
+}
+.profile__wait {
+  font-size: 0.88rem;
+  color: var(--ink-dim);
+}
+.profile__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+}
+.profile__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  background: linear-gradient(180deg, #f6f1e4, #efe8d6);
+  border: 1px solid #e4dac4;
+  border-radius: 12px;
+  padding: 0.7rem 0.3rem 0.55rem;
+}
+.profile__value {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.profile__label {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.profile__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.88rem;
+  color: var(--ink-dim);
+  padding: 0.4rem 0.1rem;
+  border-top: 1px dashed #e4dac4;
+}
+.profile__row b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.profile__net--up { color: #2E7D5B !important; }
+.profile__net--down { color: #9B3B2F !important; }
+.profile__close {
+  width: 100%;
+  margin-top: 1.1rem;
 }
 
 @media (max-width: 900px) {

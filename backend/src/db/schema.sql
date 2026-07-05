@@ -37,3 +37,28 @@ CREATE TABLE IF NOT EXISTS token_transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_token_transactions_user ON token_transactions (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS hands (
+  id        SERIAL PRIMARY KEY,
+  table_id  INTEGER NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  board     TEXT[] NOT NULL,
+  pot       INTEGER NOT NULL,
+  result    JSONB NOT NULL,
+  played_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS hand_players (
+  hand_id     INTEGER NOT NULL REFERENCES hands(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  vpip        BOOLEAN NOT NULL,
+  pfr         BOOLEAN NOT NULL,
+  saw_flop    BOOLEAN NOT NULL,
+  cbet_opp    BOOLEAN NOT NULL,
+  cbet        BOOLEAN NOT NULL,
+  showdown    BOOLEAN NOT NULL,
+  won         BOOLEAN NOT NULL,
+  chips_delta INTEGER NOT NULL,
+  PRIMARY KEY (hand_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_hand_players_user ON hand_players (user_id);

@@ -25,5 +25,7 @@ export const getMe = (token) => request('/api/users/me', { token });
 
 export const getTables = (token) => request('/api/tables', { token });
 
+export const getStats = (token) => request('/api/users/me/stats', { token });
+
 export const deposit = (token, amount) =>
   request('/api/users/deposit', { method: 'POST', body: { amount }, token });

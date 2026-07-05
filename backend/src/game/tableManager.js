@@ -1,4 +1,5 @@
 import { Table } from './table.js';
+import { deriveHandStats } from './handStats.js';
 import * as store from '../db/tableStore.js';
 
 const DEFAULT_TABLES = [
@@ -169,12 +170,24 @@ export class TableManager {
 
   async #postProcess(table) {
     if (table.handComplete() && !table.hand.settled) {
+      const hand = table.hand;
       const seats = table.seats
         .filter(Boolean)
         .map((s) => ({ userId: s.userId, chips: s.chips }));
+      const record = {
+        board: hand.result.board,
+        pot: hand.players.reduce((sum, p) => sum + p.contributed, 0),
+        result: hand.result,
+        players: deriveHandStats(hand),
+      };
       try {
-        await store.syncHandBoundary({ tableId: table.id, seats, settlements: table.settlements });
-        table.hand.settled = true;
+        await store.syncHandBoundary({
+          tableId: table.id,
+          seats,
+          settlements: table.settlements,
+          hand: record,
+        });
+        hand.settled = true;
         table.takeSettlements();
       } catch (err) {
         // Settlements and the unsettled flag stay in place; the next boundary

@@ -1,30 +1,82 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getTables, deposit } from '../api';
+import { getTables, deposit, getStats } from '../api';
 import { fmt } from '../money';
+import SeatMap from '../components/SeatMap.jsx';
 import './lobby.css';
 
 const QUICK_AMOUNTS = [25, 50, 100];
 
-export const SEAT_DOTS = [
-  [50, 98], [16, 86], [2, 50], [16, 14], [38, 2], [62, 2], [84, 14], [98, 50],
-];
+const pct = (n, of) => (of > 0 ? `${Math.round((n / of) * 100)}%` : '—');
 
-export function SeatMap({ seats, size = 46 }) {
+function ProfileModal({ token, user, onClose }) {
+  const [stats, setStats] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    getStats(token)
+      .then(({ stats }) => setStats(stats))
+      .catch((err) => setError(err.message));
+  }, [token]);
+
+  const net = stats ? stats.net_chips : 0;
+
   return (
-    <span
-      className="seatmap"
-      style={{ width: size, height: size * 0.62 }}
-      aria-label={`${seats.filter(Boolean).length} of ${seats.length} seats taken`}
-    >
-      {seats.map((taken, i) => (
-        <i
-          key={i}
-          className={`seatmap__dot ${taken ? 'seatmap__dot--taken' : ''}`}
-          style={{ left: `${SEAT_DOTS[i % 8][0]}%`, top: `${SEAT_DOTS[i % 8][1]}%` }}
-        />
-      ))}
-    </span>
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Your profile">
+      <div className="modal__card profile">
+        <p className="rail-card__label">Player profile</p>
+        <h2 className="profile__name">{user.username}</h2>
+
+        {error && <p className="error" role="alert">{error}</p>}
+        {!stats && !error && <p className="profile__wait">Counting your chips…</p>}
+
+        {stats && (
+          <>
+            <div className="profile__grid">
+              <div className="profile__stat">
+                <span className="profile__value">{pct(stats.hands_participated, stats.hands_played)}</span>
+                <span className="profile__label" title="Hands where you voluntarily put chips in preflop">VPIP</span>
+              </div>
+              <div className="profile__stat">
+                <span className="profile__value">{pct(stats.pfr_n, stats.hands_played)}</span>
+                <span className="profile__label" title="Hands you opened with a raise preflop">PFR</span>
+              </div>
+              <div className="profile__stat">
+                <span className="profile__value">{pct(stats.cbet_n, stats.cbet_opp_n)}</span>
+                <span className="profile__label" title="How often you bet the flop after raising preflop">C-bet</span>
+              </div>
+              <div className="profile__stat">
+                <span className="profile__value">{pct(stats.showdown_n, stats.saw_flop_n)}</span>
+                <span className="profile__label" title="How often you reached showdown after seeing the flop">WTSD</span>
+              </div>
+            </div>
+
+            <div className="profile__row">
+              <span>Hands played</span>
+              <b>{stats.hands_played}</b>
+            </div>
+            <div className="profile__row">
+              <span>Hands participated</span>
+              <b>{stats.hands_participated}</b>
+            </div>
+            <div className="profile__row">
+              <span>Hands won</span>
+              <b>{stats.hands_won}</b>
+            </div>
+            <div className="profile__row">
+              <span>Net at the tables</span>
+              <b className={net > 0 ? 'profile__net--up' : net < 0 ? 'profile__net--down' : ''}>
+                {net > 0 ? '+' : ''}{fmt(net)}
+              </b>
+            </div>
+          </>
+        )}
+
+        <button type="button" className="chip-btn profile__close" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -89,6 +141,7 @@ function DepositCard({ token, balance, onBalance }) {
 export default function Lobby({ token, user, onUser, onSignOut }) {
   const [tables, setTables] = useState(null);
   const [error, setError] = useState('');
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -113,7 +166,9 @@ export default function Lobby({ token, user, onUser, onSignOut }) {
           <span className="brand__name">No Rake Club</span>
         </div>
         <div className="lob__bar-right">
-          <span className="lob__user">{user.username}</span>
+          <button className="lob__user" type="button" onClick={() => setProfileOpen(true)}>
+            {user.username}
+          </button>
           <button className="lob__signout" type="button" onClick={onSignOut}>
             Sign out
           </button>
@@ -167,6 +222,8 @@ export default function Lobby({ token, user, onUser, onSignOut }) {
           </div>
         </aside>
       </div>
+
+      {profileOpen && <ProfileModal token={token} user={user} onClose={() => setProfileOpen(false)} />}
     </div>
   );
 }
