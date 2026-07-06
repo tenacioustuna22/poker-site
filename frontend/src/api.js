@@ -27,5 +27,11 @@ export const getTables = (token) => request('/api/tables', { token });
 
 export const getStats = (token) => request('/api/users/me/stats', { token });
 
+export const createTable = (token, body) =>
+  request('/api/tables', { method: 'POST', body, token });
+
+export const findTableByCode = (token, code) =>
+  request(`/api/tables/code/${encodeURIComponent(code)}`, { token });
+
 export const deposit = (token, amount) =>
   request('/api/users/deposit', { method: 'POST', body: { amount }, token });

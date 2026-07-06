@@ -67,7 +67,14 @@
   align-items: start;
 }
 
-.lob__head { margin-bottom: 1.4rem; }
+.lob__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.4rem;
+}
 .lob__head .eyebrow { margin-bottom: 0.4rem; }
 .lob__head-note {
   font-family: var(--font-display);
@@ -301,6 +308,79 @@
   line-height: 1.45;
   color: var(--sage);
   margin: 0;
+}
+
+.create-btn {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.92rem;
+  letter-spacing: -0.01em;
+  color: #21190a;
+  background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+  border: 0;
+  border-radius: 999px;
+  padding: 0.6rem 1.2rem;
+  cursor: pointer;
+  transition: filter 0.18s, transform 0.05s;
+}
+.create-btn:hover { filter: brightness(1.06); }
+.create-btn:active { transform: translateY(1px); }
+.create-btn:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+
+/* ---------- Create game modal ---------- */
+.create__field { margin-bottom: 1rem; }
+.create__stakes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem;
+}
+.chip-btn--on {
+  border-color: var(--brass);
+  background: linear-gradient(180deg, #f6f1e4, #efe8d6);
+  box-shadow: 0 0 0 1px var(--brass) inset;
+}
+.create__hint {
+  font-size: 0.76rem;
+  color: var(--ink-dim);
+  margin: 0.45rem 0 0;
+}
+
+/* ---------- Join by invite code ---------- */
+.code-form__label {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sage);
+  margin: 0 0 0.6rem;
+}
+.code-form__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.45rem;
+}
+.code-form__input {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ivory);
+  background: rgba(9, 14, 11, 0.6);
+  border: 1px solid rgba(143, 165, 152, 0.3);
+  border-radius: 999px;
+  padding: 0.42rem 0.9rem;
+  min-width: 0;
+}
+.code-form__input::placeholder { color: rgba(143, 165, 152, 0.45); letter-spacing: 0.18em; }
+.code-form__input:focus-visible {
+  outline: none;
+  border-color: var(--brass);
+  box-shadow: 0 0 0 3px rgba(184, 145, 47, 0.18);
+}
+.code-form__error {
+  font-size: 0.78rem;
+  color: #e5a79b;
+  margin: 0.6rem 0 0;
 }
 
 /* ---------- Profile modal ---------- */

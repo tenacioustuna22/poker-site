@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { Table } from './table.js';
 import { deriveHandStats } from './handStats.js';
 import * as store from '../db/tableStore.js';
@@ -8,12 +9,20 @@ const DEFAULT_TABLES = [
   { name: 'Midnight Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
 ];
 
+// Stakes a player can open a game at, in chip cents (small blind).
+const STAKE_PRESETS = [5, 10, 25, 50];
+
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const inviteCode = () =>
+  Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+
 export class TableManager {
   constructor({ actionTimeoutMs = 30000, disconnectedTimeoutMs = 5000, nextHandDelayMs = 4000 } = {}) {
     this.actionTimeoutMs = actionTimeoutMs;
     this.disconnectedTimeoutMs = disconnectedTimeoutMs;
     this.nextHandDelayMs = nextHandDelayMs;
     this.tables = new Map();
+    this.meta = new Map();
     this.queues = new Map();
     this.actionTimers = new Map();
     this.nextHandTimers = new Map();
@@ -26,24 +35,76 @@ export class TableManager {
   async init() {
     await store.seedTables(DEFAULT_TABLES);
     for (const row of await store.loadTables()) {
-      const table = new Table({
-        id: row.id,
-        name: row.name,
-        smallBlind: row.small_blind,
-        bigBlind: row.big_blind,
-        minBuyIn: row.min_buy_in,
-        maxBuyIn: row.max_buy_in,
-        maxSeats: row.max_seats,
-      });
-      for (const seat of row.seats) {
+      const table = this.#registerTable(row);
+      for (const seat of row.seats ?? []) {
         table.restoreSeat(seat.seat_idx, {
           userId: seat.user_id,
           nickname: seat.username,
           chips: seat.chips,
         });
       }
-      this.tables.set(row.id, table);
     }
+  }
+
+  #registerTable(row) {
+    const table = new Table({
+      id: row.id,
+      name: row.name,
+      smallBlind: row.small_blind,
+      bigBlind: row.big_blind,
+      minBuyIn: row.min_buy_in,
+      maxBuyIn: row.max_buy_in,
+      maxSeats: row.max_seats,
+    });
+    this.tables.set(row.id, table);
+    this.meta.set(row.id, {
+      isPrivate: row.is_private ?? false,
+      inviteCode: row.invite_code ?? null,
+      createdBy: row.created_by ?? null,
+    });
+    return table;
+  }
+
+  async createTable({ name, smallBlind, isPrivate, createdBy }) {
+    const trimmed = (name ?? '').trim();
+    if (trimmed.length < 3 || trimmed.length > 40) {
+      throw new Error('Game name must be 3-40 characters');
+    }
+    if (!STAKE_PRESETS.includes(smallBlind)) {
+      throw new Error('Pick one of the offered stakes');
+    }
+    const bigBlind = smallBlind * 2;
+    const def = {
+      name: trimmed,
+      smallBlind,
+      bigBlind,
+      minBuyIn: bigBlind * 50,
+      maxBuyIn: bigBlind * 200,
+      isPrivate: Boolean(isPrivate),
+      createdBy,
+    };
+    // Codes are unique in the DB; retry the freak collision.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const row = await store.createTable({
+          ...def,
+          inviteCode: def.isPrivate ? inviteCode() : null,
+        });
+        this.#registerTable(row);
+        return this.#entry(this.tables.get(row.id));
+      } catch (err) {
+        if (err.code !== '23505' || attempt >= 2) throw err;
+      }
+    }
+  }
+
+  findByCode(code) {
+    for (const [tableId, meta] of this.meta) {
+      if (meta.inviteCode && meta.inviteCode === (code ?? '').trim().toUpperCase()) {
+        return this.#entry(this.tables.get(tableId));
+      }
+    }
+    return null;
   }
 
   stop() {
@@ -70,8 +131,9 @@ export class TableManager {
     return p;
   }
 
-  listTables() {
-    return [...this.tables.values()].map((t) => ({
+  #entry(t) {
+    const meta = this.meta.get(t.id);
+    return {
       id: t.id,
       name: t.name,
       smallBlind: t.smallBlind,
@@ -82,11 +144,27 @@ export class TableManager {
       players: t.seats.filter(Boolean).length,
       seats: t.seats.map((s) => s !== null),
       handRunning: t.handRunning(),
-    }));
+      isPrivate: meta?.isPrivate ?? false,
+      inviteCode: meta?.inviteCode ?? null,
+    };
+  }
+
+  listTables() {
+    return [...this.tables.values()]
+      .filter((t) => !this.meta.get(t.id)?.isPrivate)
+      .map((t) => {
+        const { inviteCode: _omit, ...entry } = this.#entry(t);
+        return entry;
+      });
   }
 
   state(tableId, viewerId) {
-    return this.#get(tableId).state(viewerId);
+    const meta = this.meta.get(tableId);
+    return {
+      ...this.#get(tableId).state(viewerId),
+      isPrivate: meta?.isPrivate ?? false,
+      inviteCode: meta?.isPrivate ? meta.inviteCode : null,
+    };
   }
 
   sit(tableId, userId, nickname, seatIdx, chips) {

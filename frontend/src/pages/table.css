@@ -56,6 +56,11 @@
   border-radius: 999px;
   padding: 0.2rem 0.6rem;
 }
+.tbl__blinds--code {
+  color: var(--brass-bright);
+  border-color: rgba(216, 178, 78, 0.45);
+  letter-spacing: 0.08em;
+}
 .tbl__mini {
   font-family: var(--font-body);
   font-size: 0.8rem;
@@ -347,6 +352,7 @@
   border-radius: 999px;
   padding: 0.5rem 0.95rem;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.18s, border-color 0.18s;
 }
 .seat__take:hover {
@@ -526,19 +532,6 @@
   box-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.8);
 }
 
-.modal__title {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.25rem;
-  letter-spacing: -0.02em;
-  margin: 0 0 0.4rem;
-}
-.modal__note {
-  font-size: 0.84rem;
-  line-height: 1.45;
-  color: var(--ink-dim);
-  margin: 0 0 1.1rem;
-}
 .modal__amount {
   font-family: var(--font-mono);
   font-size: 2rem;
@@ -557,11 +550,6 @@
   font-size: 0.68rem;
   color: var(--ink-dim);
   margin: 0.25rem 0 1rem;
-}
-.modal__actions {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.6rem;
 }
 .modal .error { margin-bottom: 0.8rem; }
 

@@ -344,6 +344,24 @@ body {
   padding: 1.6rem 1.6rem 1.4rem;
   box-shadow: 0 30px 70px -25px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(184, 145, 47, 0.15);
 }
+.modal__title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.4rem;
+}
+.modal__note {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--ink-dim);
+  margin: 0 0 1.1rem;
+}
+.modal__actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem;
+}
 
 /* ---------- Responsive ---------- */
 @media (max-width: 860px) {

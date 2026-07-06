@@ -221,6 +221,11 @@ export default function TablePage({ token, user, onUser }) {
           <Link className="tbl__back" to="/lobby">‹ Lobby</Link>
           <span className="tbl__name">{st.name}</span>
           <span className="tbl__blinds">{fmt(st.smallBlind)} / {fmt(st.bigBlind)}</span>
+          {st.isPrivate && st.inviteCode && (
+            <span className="tbl__blinds tbl__blinds--code" title="Share this code to invite players">
+              Private · {st.inviteCode}
+            </span>
+          )}
         </div>
         {seated && (
           <div className="tbl__bar-right">

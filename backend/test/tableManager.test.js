@@ -98,6 +98,40 @@ test('mid-hand leave settles the leaver to tokens at the hand boundary', async (
   assert.equal((await getSeat(pool, tableId, bob)).chips, 2020);
 });
 
+test('createTable: private games are unlisted, joinable by code, and survive restart', async () => {
+  const m = await newManager();
+  m.stop();
+
+  await assert.rejects(m.createTable({ name: 'ab', smallBlind: 10 }), /3-40 characters/);
+  await assert.rejects(m.createTable({ name: 'Odd Stakes', smallBlind: 7 }), /offered stakes/);
+
+  const pub = await m.createTable({ name: 'Pub Game', smallBlind: 10, isPrivate: false, createdBy: alice });
+  const priv = await m.createTable({ name: 'Secret Game', smallBlind: 25, isPrivate: true, createdBy: alice });
+
+  assert.equal(pub.inviteCode, null);
+  assert.equal(priv.isPrivate, true);
+  assert.match(priv.inviteCode, /^[A-Z2-9]{6}$/);
+  assert.equal(priv.bigBlind, 50);
+  assert.equal(priv.minBuyIn, 2500);
+  assert.equal(priv.maxBuyIn, 10000);
+
+  const listed = m.listTables();
+  assert.ok(listed.some((t) => t.id === pub.id));
+  assert.ok(!listed.some((t) => t.id === priv.id));
+  assert.ok(!('inviteCode' in listed.find((t) => t.id === pub.id)));
+
+  assert.equal(m.findByCode(priv.inviteCode).id, priv.id);
+  assert.equal(m.findByCode(priv.inviteCode.toLowerCase()).id, priv.id);
+  assert.equal(m.findByCode('NOPE42'), null);
+
+  const m2 = await newManager();
+  m2.stop();
+  assert.equal(m2.findByCode(priv.inviteCode).id, priv.id);
+  assert.ok(!m2.listTables().some((t) => t.id === priv.id));
+  assert.equal(m2.state(priv.id, alice).inviteCode, priv.inviteCode);
+  assert.equal(m2.state(pub.id, alice).inviteCode, null);
+});
+
 test('a crash mid-hand voids the hand: chips revert to the last boundary', async () => {
   const m = await newManager();
   const table = m.tables.get(tableId);

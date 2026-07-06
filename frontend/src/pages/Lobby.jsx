@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { getTables, deposit, getStats } from '../api';
+import { Link, useNavigate } from 'react-router-dom';
+import { getTables, deposit, getStats, createTable, findTableByCode } from '../api';
 import { fmt } from '../money';
 import SeatMap from '../components/SeatMap.jsx';
 import './lobby.css';
@@ -8,6 +8,145 @@ import './lobby.css';
 const QUICK_AMOUNTS = [25, 50, 100];
 
 const pct = (n, of) => (of > 0 ? `${Math.round((n / of) * 100)}%` : '—');
+
+const STAKES = [
+  { sb: 5, label: '0.05 / 0.10' },
+  { sb: 10, label: '0.10 / 0.20' },
+  { sb: 25, label: '0.25 / 0.50' },
+  { sb: 50, label: '0.50 / 1.00' },
+];
+
+function CreateGameModal({ token, user, onClose }) {
+  const navigate = useNavigate();
+  const [name, setName] = useState(`${user.username}'s game`);
+  const [smallBlind, setSmallBlind] = useState(10);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const { table } = await createTable(token, { name, smallBlind, isPrivate });
+      navigate(`/table/${table.id}`);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Create a game">
+      <form className="modal__card" onSubmit={submit}>
+        <h2 className="modal__title">Create a game</h2>
+        <p className="modal__note">No Limit Hold ’Em, up to 8 seats, zero rake.</p>
+
+        <label className="field create__field">
+          <span className="field__label">Game name</span>
+          <input
+            className="field__input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={40}
+            required
+          />
+        </label>
+
+        <div className="field create__field">
+          <span className="field__label">Blinds</span>
+          <div className="create__stakes">
+            {STAKES.map((s) => (
+              <button
+                key={s.sb}
+                type="button"
+                className={`chip-btn ${smallBlind === s.sb ? 'chip-btn--on' : ''}`}
+                onClick={() => setSmallBlind(s.sb)}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <p className="create__hint">Buy-in {fmt(smallBlind * 100)} – {fmt(smallBlind * 400)}</p>
+        </div>
+
+        <div className="field create__field">
+          <span className="field__label">Visibility</span>
+          <div className="seg">
+            <button
+              type="button"
+              className={`seg__btn ${!isPrivate ? 'seg__btn--on' : ''}`}
+              onClick={() => setIsPrivate(false)}
+            >
+              Public
+            </button>
+            <button
+              type="button"
+              className={`seg__btn ${isPrivate ? 'seg__btn--on' : ''}`}
+              onClick={() => setIsPrivate(true)}
+            >
+              Private
+            </button>
+          </div>
+          <p className="create__hint">
+            {isPrivate
+              ? 'Unlisted. Share the invite code shown at the table.'
+              : 'Listed in the lobby for anyone to join.'}
+          </p>
+        </div>
+
+        {error && <p className="error" role="alert">{error}</p>}
+
+        <div className="modal__actions">
+          <button type="button" className="chip-btn" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="chip-btn chip-btn--brass" type="submit" disabled={busy}>
+            {busy ? 'Setting up…' : 'Create game'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function JoinByCode({ token }) {
+  const navigate = useNavigate();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const { table } = await findTableByCode(token, code.trim());
+      navigate(`/table/${table.id}`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <form className="rail-note code-form" onSubmit={submit}>
+      <p className="code-form__label">Have an invite code?</p>
+      <div className="code-form__row">
+        <input
+          className="code-form__input"
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          placeholder="ABC123"
+          maxLength={6}
+          aria-label="Invite code"
+        />
+        <button className="lob__signout" type="submit" disabled={code.trim().length < 6}>
+          Join
+        </button>
+      </div>
+      {error && <p className="code-form__error" role="alert">{error}</p>}
+    </form>
+  );
+}
 
 function ProfileModal({ token, user, onClose }) {
   const [stats, setStats] = useState(null);
@@ -142,6 +281,7 @@ export default function Lobby({ token, user, onUser, onSignOut }) {
   const [tables, setTables] = useState(null);
   const [error, setError] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -178,8 +318,13 @@ export default function Lobby({ token, user, onUser, onSignOut }) {
       <div className="lob__cols">
         <main className="lob__main" aria-label="Cash game tables">
           <div className="lob__head">
-            <p className="eyebrow">Cash games · No Limit Hold ’Em</p>
-            <p className="lob__head-note">Every pot pays out in full.</p>
+            <div>
+              <p className="eyebrow">Cash games · No Limit Hold ’Em</p>
+              <p className="lob__head-note">Every pot pays out in full.</p>
+            </div>
+            <button className="create-btn" type="button" onClick={() => setCreateOpen(true)}>
+              + Create a game
+            </button>
           </div>
 
           <div className="lob__cols-label" aria-hidden="true">
@@ -216,6 +361,7 @@ export default function Lobby({ token, user, onUser, onSignOut }) {
             balance={user.token_balance}
             onBalance={(b) => onUser({ ...user, token_balance: b })}
           />
+          <JoinByCode token={token} />
           <div className="rail-note">
             <p className="rail-note__big">$0.00</p>
             <p className="rail-note__small">raked from your pots, this month and every month</p>
@@ -224,6 +370,7 @@ export default function Lobby({ token, user, onUser, onSignOut }) {
       </div>
 
       {profileOpen && <ProfileModal token={token} user={user} onClose={() => setProfileOpen(false)} />}
+      {createOpen && <CreateGameModal token={token} user={user} onClose={() => setCreateOpen(false)} />}
     </div>
   );
 }

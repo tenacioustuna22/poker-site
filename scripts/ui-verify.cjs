@@ -131,6 +131,42 @@ async function sit(page, name) {
   await waitFor(a, '.profile__grid');
   await a.screenshot({ path: 'screenshots/profile.png' });
   console.log('saved profile.png');
+  await a.evaluate(() => document.querySelector('.profile__close').click());
+
+  // Create a private game, capture its invite code, and have B join by code.
+  await a.evaluate(() => document.querySelector('.create-btn').click());
+  await waitFor(a, '.modal__card');
+  await clickByText(a, '.modal .seg__btn', 'Private');
+  await a.screenshot({ path: 'screenshots/create-modal.png' });
+  console.log('saved create-modal.png');
+  await clickByText(a, '.modal .chip-btn--brass', 'Create game');
+  await waitFor(a, '.tbl__blinds--code');
+  const codeText = await a.evaluate(() => document.querySelector('.tbl__blinds--code').textContent);
+  const code = codeText.split('·')[1].trim();
+  console.log('created private game with code', code);
+  await a.screenshot({ path: 'screenshots/private-table.png' });
+
+  await b.bringToFront();
+  await b.goto(`${APP}/lobby`, { waitUntil: 'networkidle0' });
+  await waitFor(b, '.room-row');
+  const listedNames = await b.evaluate(() =>
+    [...document.querySelectorAll('.room-row__name')].map((el) => el.textContent)
+  );
+  console.log(
+    listedNames.some((n) => n.includes('ui_alice'))
+      ? 'FAIL: private game is listed in the lobby'
+      : 'PASS: private game not listed in the lobby'
+  );
+  await b.click('.code-form__input');
+  await b.type('.code-form__input', code);
+  await clickByText(b, '.code-form__row button', 'Join');
+  await waitFor(b, '.tbl__blinds--code');
+  const joinedName = await b.evaluate(() => document.querySelector('.tbl__name').textContent);
+  console.log(
+    joinedName.includes('ui_alice')
+      ? `PASS: B joined "${joinedName}" by invite code`
+      : `FAIL: B landed on "${joinedName}"`
+  );
 
   await browser.close();
 })().catch((err) => {

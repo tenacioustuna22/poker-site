@@ -158,6 +158,26 @@ export async function loadTables() {
   }));
 }
 
+export async function createTable(def) {
+  const { rows } = await pool.query(
+    `INSERT INTO tables (name, small_blind, big_blind, min_buy_in, max_buy_in, max_seats, is_private, invite_code, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     RETURNING *`,
+    [
+      def.name,
+      def.smallBlind,
+      def.bigBlind,
+      def.minBuyIn,
+      def.maxBuyIn,
+      def.maxSeats ?? 8,
+      def.isPrivate ?? false,
+      def.inviteCode ?? null,
+      def.createdBy ?? null,
+    ]
+  );
+  return rows[0];
+}
+
 export async function seedTables(defs) {
   const { rows } = await pool.query(`SELECT count(*)::int AS n FROM tables`);
   if (rows[0].n > 0) return;
