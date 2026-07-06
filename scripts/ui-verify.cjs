@@ -24,6 +24,11 @@ async function registerAndFund(username) {
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify({ amount: 100 }),
   });
+  // Opt in to the free month (400 when already used — fine).
+  await fetch(`${API}/api/subscription/trial`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}` },
+  });
   return token;
 }
 
@@ -166,6 +171,34 @@ async function sit(page, name) {
       : `FAIL: balance went ${balanceBefore} -> ${balanceAfter}`
   );
   await clickByText(a, '.modal .chip-btn--brass', 'Done');
+
+  // A brand-new account must explicitly accept the free month before sitting.
+  const resC = await fetch(`${API}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: `ui_fresh_${Date.now() % 100000}`, password: 'password1' }),
+  });
+  const { token: tokenC } = await resC.json();
+  const c = await openAs(await browser.createBrowserContext(), tokenC, 'C');
+  await c.bringToFront();
+  await c.goto(`${APP}/lobby`, { waitUntil: 'networkidle0' });
+  await waitFor(c, '.member__line');
+  const offerLine = await c.evaluate(() => document.querySelector('.member__line').textContent);
+  console.log(
+    offerLine.includes('first month is free')
+      ? 'PASS: fresh account sees the trial offer, not an active membership'
+      : `FAIL: fresh account sees "${offerLine}"`
+  );
+  await c.screenshot({ path: 'screenshots/membership-offer.png' });
+  await clickByText(c, '.member__start', 'Start my free month');
+  await sleep(600);
+  const acceptedLine = await c.evaluate(() => document.querySelector('.member__line').textContent);
+  console.log(
+    acceptedLine.startsWith('Free month')
+      ? `PASS: trial starts only after acceptance — "${acceptedLine}"`
+      : `FAIL: after accepting, card shows "${acceptedLine}"`
+  );
+  await c.close();
 
   // Create a private game, capture its invite code, and have B join by code.
   await a.evaluate(() => document.querySelector('.create-btn').click());

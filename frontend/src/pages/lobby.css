@@ -406,6 +406,7 @@
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+.member__start { font-size: 0.85rem; }
 .member__cancel {
   font-family: var(--font-body);
   font-size: 0.82rem;

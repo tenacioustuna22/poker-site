@@ -160,7 +160,12 @@
   display: flex;
   gap: 0.45rem;
 }
-.oval__board-card { animation: deal-in 0.28s ease both; }
+.oval__board-card {
+  animation: board-deal 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes board-deal {
+  from { opacity: 0; transform: translate(-18px, -26px) scale(0.7) rotate(-6deg); }
+}
 @keyframes deal-in {
   from { opacity: 0; transform: translateY(-10px) scale(0.92); }
   to { opacity: 1; transform: none; }
@@ -319,6 +324,20 @@
 }
 .seat__cards .pcard:first-child { transform: rotate(-5deg); }
 .seat__cards .pcard:last-child { transform: rotate(5deg); }
+
+/* Hole cards deal around the table at the start of each hand */
+.seat__cards .pcard,
+.tbl__myCards .pcard {
+  animation: card-deal 0.3s ease-out both;
+  animation-delay: var(--deal-delay, 0ms);
+}
+.seat__cards .pcard:last-child,
+.tbl__myCards .pcard:last-child {
+  animation-delay: calc(var(--deal-delay, 0ms) + 70ms);
+}
+@keyframes card-deal {
+  from { opacity: 0; transform: translateY(-20px) scale(0.75); }
+}
 
 .seat__tag {
   font-family: var(--font-mono);
@@ -598,5 +617,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .oval__board-card, .oval__result { animation: none; }
+  .seat__cards .pcard, .tbl__myCards .pcard { animation: none; }
   .seat__bubble--actor { animation: none; }
 }

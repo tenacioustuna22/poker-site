@@ -93,6 +93,9 @@ const a = await api('/auth/register', { username: `smoke_a_${suffix}`, password:
 const b = await api('/auth/register', { username: `smoke_b_${suffix}`, password: 'password1' });
 await api('/users/deposit', { amount: 50 }, a.token);
 await api('/users/deposit', { amount: 50 }, b.token);
+// Membership is opt-in: accept the free month so both users can sit.
+await api('/subscription/trial', {}, a.token);
+await api('/subscription/trial', {}, b.token);
 
 const { tables } = await api('/tables', null, a.token);
 console.log('lobby:', tables.map((t) => `${t.id}:${t.name} ${t.players}p`).join(', '));

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import {
   getSubscription,
+  startTrial,
   cancelSubscription,
   resumeSubscription,
   purchaseSubscription,
@@ -11,6 +12,14 @@ const router = Router();
 
 router.get('/', requireAuth, async (req, res) => {
   res.json({ subscription: await getSubscription(req.userId) });
+});
+
+router.post('/trial', requireAuth, async (req, res) => {
+  try {
+    res.json({ subscription: await startTrial(req.userId) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 router.post('/cancel', requireAuth, async (req, res) => {

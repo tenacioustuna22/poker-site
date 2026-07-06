@@ -460,6 +460,31 @@ function MembershipCard({ token }) {
 
   if (!sub && !error) return null;
 
+  if (sub?.trialAvailable) {
+    return (
+      <div className="member">
+        <p className="code-form__label">Membership · zero rake</p>
+        <p className="member__line">Your first month is free</p>
+        <p className="member__detail">
+          Accept the free month to take a seat. After it ends you’ll be auto-enrolled at{' '}
+          {sub.prices.monthly}/mo from your token balance unless you cancel — cancel during the
+          free month and it ends immediately.
+        </p>
+        {error && <p className="code-form__error" role="alert">{error}</p>}
+        <div className="member__actions">
+          <button
+            type="button"
+            className="create-btn member__start"
+            disabled={busy}
+            onClick={() => doAction('trial')}
+          >
+            Start my free month
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   let line = 'Membership ended';
   let detail = 'Renew to take a seat at any table.';
   if (sub?.active) {

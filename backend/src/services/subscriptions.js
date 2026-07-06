@@ -36,14 +36,31 @@ function toStatus(row) {
     active,
     inTrial: active && Boolean(trialEnd && trialEnd.getTime() > now),
     autoRenew: row.sub_auto_renew,
+    trialAvailable: row.sub_plan === null,
     periodEnd: periodEnd?.toISOString() ?? null,
     prices: PRICES,
   };
 }
 
-// Lazy lifecycle: a first-time user gets the free month (auto-enrolled, per
-// the PRD); a lapsed auto-renewing member is charged from their balance the
-// next time their status matters. No clocks or cron — crash-safe.
+// The free month is never started silently: the player accepts it (and its
+// auto-renewal terms) explicitly. One per account.
+export async function startTrial(userId) {
+  const { rows } = await pool.query(
+    `UPDATE users
+     SET sub_plan = 'monthly',
+         sub_period_end = now() + interval '1 month',
+         sub_trial_ends_at = now() + interval '1 month',
+         sub_auto_renew = true
+     WHERE id = $1 AND sub_plan IS NULL
+     RETURNING id`,
+    [userId]
+  );
+  if (!rows[0]) throw new Error('The free month has already been used on this account');
+  return getSubscription(userId);
+}
+
+// Lazy renewal: a lapsed auto-renewing member is charged from their balance
+// the next time their status matters. No clocks or cron — crash-safe.
 export async function getSubscription(userId) {
   const client = await pool.connect();
   try {
@@ -56,19 +73,7 @@ export async function getSubscription(userId) {
     let user = rows[0];
     if (!user) throw new Error('User not found');
 
-    if (!user.sub_plan) {
-      const started = await client.query(
-        `UPDATE users
-         SET sub_plan = 'monthly',
-             sub_period_end = now() + interval '1 month',
-             sub_trial_ends_at = now() + interval '1 month',
-             sub_auto_renew = true
-         WHERE id = $1
-         RETURNING sub_plan, sub_period_end, sub_trial_ends_at, sub_auto_renew`,
-        [userId]
-      );
-      user = started.rows[0];
-    } else if (new Date(user.sub_period_end) <= new Date() && user.sub_auto_renew) {
+    if (user.sub_plan && new Date(user.sub_period_end) <= new Date() && user.sub_auto_renew) {
       if (await chargeAndExtend(client, userId, user.sub_plan)) {
         const renewed = await client.query(
           `SELECT sub_plan, sub_period_end, sub_trial_ends_at, sub_auto_renew FROM users WHERE id = $1`,
@@ -136,6 +141,10 @@ export async function purchaseSubscription(userId, plan) {
 export async function assertActiveMember(userId) {
   const sub = await getSubscription(userId);
   if (!sub.active) {
-    throw new Error('Your membership has ended — renew it in the lobby to take a seat');
+    throw new Error(
+      sub.trialAvailable
+        ? 'Start your free month in the lobby to take a seat'
+        : 'Your membership has ended — renew it in the lobby to take a seat'
+    );
   }
 }

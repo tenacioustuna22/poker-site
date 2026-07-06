@@ -28,7 +28,7 @@ function PlayingCard({ code, big = false }) {
   );
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake }) {
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -57,7 +57,7 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
       style={style}
     >
       {showCards && (
-        <span className="seat__cards">
+        <span className="seat__cards" style={{ '--deal-delay': `${dealOrder * 90}ms` }}>
           {showdown && holes ? (
             <>
               <PlayingCard code={holes[0]} />
@@ -190,6 +190,14 @@ export default function TablePage({ token, user, onUser }) {
     if (!handRunning || iFolded) setPreselect(null);
   }, [handRunning, iFolded]);
 
+  // Only cards that just arrived animate in; on a fresh join the whole board
+  // deals through in sequence.
+  const boardLen = hand?.board.length ?? 0;
+  const prevBoardLen = useRef(0);
+  useEffect(() => {
+    prevBoardLen.current = boardLen;
+  }, [boardLen]);
+
   const nickname = useMemo(() => {
     const bySeat = new Map(st?.seats.filter(Boolean).map((s) => [s.userId, s.nickname]) ?? []);
     return (id) => bySeat.get(id) ?? 'a player';
@@ -288,7 +296,11 @@ export default function TablePage({ token, user, onUser }) {
               </div>
               <div className="oval__board">
                 {board.map((c, i) => (
-                  <span className="oval__board-card" key={`${c}-${i}`}>
+                  <span
+                    className="oval__board-card"
+                    key={`${c}-${i}`}
+                    style={{ animationDelay: `${Math.max(0, i - prevBoardLen.current) * 140}ms` }}
+                  >
                     <PlayingCard code={c} big />
                   </span>
                 ))}
@@ -352,6 +364,7 @@ export default function TablePage({ token, user, onUser }) {
               handPlayer={seat ? handPlayerOf(seat.userId) : null}
               showdown={showdown}
               canTake={!seated}
+              dealOrder={(i - rot + n) % n}
               onTake={() => { setModalError(''); setBuySeat(i); }}
             />
           ))}

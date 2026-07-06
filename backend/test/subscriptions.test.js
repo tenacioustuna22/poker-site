@@ -21,13 +21,22 @@ after(async () => {
 const lapse = (userId) =>
   pool.query(`UPDATE users SET sub_period_end = now() - interval '1 minute' WHERE id = $1`, [userId]);
 
-test('first status check auto-enrolls the free month', async () => {
-  const sub = await subs.getSubscription(alice);
+test('no membership until the free month is explicitly accepted', async () => {
+  const before = await subs.getSubscription(alice);
+  assert.equal(before.plan, null);
+  assert.equal(before.active, false);
+  assert.equal(before.trialAvailable, true);
+  await assert.rejects(subs.assertActiveMember(alice), /Start your free month/);
+
+  const sub = await subs.startTrial(alice);
   assert.equal(sub.plan, 'monthly');
   assert.equal(sub.active, true);
   assert.equal(sub.inTrial, true);
   assert.equal(sub.autoRenew, true);
+  assert.equal(sub.trialAvailable, false);
   assert.equal(await getBalance(pool, alice), '200.00');
+
+  await assert.rejects(subs.startTrial(alice), /already been used/);
 });
 
 test('after the trial, auto-renew charges the balance', async () => {
@@ -44,7 +53,7 @@ test('after the trial, auto-renew charges the balance', async () => {
 });
 
 test('renewal without funds leaves the membership lapsed and blocks sitting', async () => {
-  await subs.getSubscription(broke);
+  await subs.startTrial(broke);
   await lapse(broke);
   const sub = await subs.getSubscription(broke);
   assert.equal(sub.active, false);
@@ -67,7 +76,7 @@ test('purchase with insufficient balance is rejected cleanly', async () => {
 
 test('cancel during the free month terminates immediately', async () => {
   const fresh = await createUser(pool, 'fresh', '50.00');
-  const trial = await subs.getSubscription(fresh);
+  const trial = await subs.startTrial(fresh);
   assert.equal(trial.inTrial, true);
   const sub = await subs.cancelSubscription(fresh);
   assert.equal(sub.active, false);
@@ -95,7 +104,7 @@ test('resume before the period ends turns auto-renew back on', async () => {
 
 test('yearly purchase ends the trial and charges 100', async () => {
   const whale = await createUser(pool, 'whale', '150.00');
-  await subs.getSubscription(whale);
+  await subs.startTrial(whale);
   const sub = await subs.purchaseSubscription(whale, 'yearly');
   assert.equal(sub.plan, 'yearly');
   assert.equal(sub.inTrial, false);
