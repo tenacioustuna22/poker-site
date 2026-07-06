@@ -7,6 +7,8 @@ import { Server } from 'socket.io';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import tablesRouter from './routes/tables.js';
+import walletRoutes from './routes/wallet.js';
+import subscriptionRoutes from './routes/subscription.js';
 import { pool } from './db/pool.js';
 import { TableManager } from './game/tableManager.js';
 import { attachTableSockets } from './sockets/tables.js';
@@ -38,6 +40,8 @@ app.get('/api/health', async (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/tables', tablesRouter(manager));
+app.use('/api/wallet', walletRoutes);
+app.use('/api/subscription', subscriptionRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error(err);

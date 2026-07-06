@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS tables (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sub_plan VARCHAR(10);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sub_period_end TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sub_trial_ends_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sub_auto_renew BOOLEAN NOT NULL DEFAULT false;
+
 ALTER TABLE tables ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE tables ADD COLUMN IF NOT EXISTS invite_code VARCHAR(8) UNIQUE;
 ALTER TABLE tables ADD COLUMN IF NOT EXISTS created_by INTEGER REFERENCES users(id);
@@ -41,6 +46,19 @@ CREATE TABLE IF NOT EXISTS token_transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_token_transactions_user ON token_transactions (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS crypto_transfers (
+  id           SERIAL PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id),
+  direction    VARCHAR(10) NOT NULL,
+  amount       NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
+  address      TEXT NOT NULL,
+  status       VARCHAR(10) NOT NULL DEFAULT 'pending',
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  confirmed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_crypto_transfers_user ON crypto_transfers (user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS hands (
   id        SERIAL PRIMARY KEY,

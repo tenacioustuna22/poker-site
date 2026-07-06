@@ -33,5 +33,18 @@ export const createTable = (token, body) =>
 export const findTableByCode = (token, code) =>
   request(`/api/tables/code/${encodeURIComponent(code)}`, { token });
 
+export const getWallet = (token) => request('/api/wallet', { token });
+
+export const requestDeposit = (token, amount) =>
+  request('/api/wallet/deposits', { method: 'POST', body: { amount }, token });
+
+export const requestWithdrawal = (token, amount, address) =>
+  request('/api/wallet/withdrawals', { method: 'POST', body: { amount, address }, token });
+
+export const getSubscription = (token) => request('/api/subscription', { token });
+
+export const subscriptionAction = (token, action, plan) =>
+  request(`/api/subscription/${action}`, { method: 'POST', body: plan ? { plan } : {}, token });
+
 export const deposit = (token, amount) =>
   request('/api/users/deposit', { method: 'POST', body: { amount }, token });

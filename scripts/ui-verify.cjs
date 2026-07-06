@@ -140,6 +140,33 @@ async function sit(page, name) {
   console.log('saved profile.png');
   await a.evaluate(() => document.querySelector('.profile__close').click());
 
+  // Wallet: a +25 deposit goes pending with a mock address, then confirms
+  // and credits the balance. Membership card should show the free month.
+  await waitFor(a, '.member__line');
+  const memberLine = await a.evaluate(() => document.querySelector('.member__line').textContent);
+  console.log(
+    memberLine.startsWith('Free month')
+      ? `PASS: membership card shows "${memberLine}"`
+      : `FAIL: unexpected membership line "${memberLine}"`
+  );
+  const balanceBefore = await a.evaluate(() =>
+    parseFloat(document.querySelector('.rail-card__amount').textContent.replace(/,/g, ''))
+  );
+  await clickByText(a, '.rail-card__quick .chip-btn', '+25');
+  await waitFor(a, '.wallet__address');
+  await a.screenshot({ path: 'screenshots/deposit-modal.png' });
+  console.log('saved deposit-modal.png (pending transfer)');
+  await waitFor(a, '.wallet__status--ok', 15000);
+  const balanceAfter = await a.evaluate(() =>
+    parseFloat(document.querySelector('.rail-card__amount').textContent.replace(/,/g, ''))
+  );
+  console.log(
+    Math.abs(balanceAfter - balanceBefore - 25) < 0.001
+      ? 'PASS: deposit confirmed and credited 25.00'
+      : `FAIL: balance went ${balanceBefore} -> ${balanceAfter}`
+  );
+  await clickByText(a, '.modal .chip-btn--brass', 'Done');
+
   // Create a private game, capture its invite code, and have B join by code.
   await a.evaluate(() => document.querySelector('.create-btn').click());
   await waitFor(a, '.modal__card');

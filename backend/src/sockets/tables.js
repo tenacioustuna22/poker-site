@@ -1,4 +1,5 @@
 import { verifyToken } from '../middleware/auth.js';
+import { assertActiveMember } from '../services/subscriptions.js';
 
 const room = (tableId) => `table:${tableId}`;
 
@@ -59,6 +60,7 @@ export function attachTableSockets(io, manager) {
     });
 
     handle('table:sit', async (tableId, { seatIdx, buyIn }) => {
+      await assertActiveMember(userId);
       const balance = await manager.sit(tableId, userId, username, Number(seatIdx), Number(buyIn));
       await socket.join(room(tableId));
       return { balance, state: manager.state(tableId, userId) };
