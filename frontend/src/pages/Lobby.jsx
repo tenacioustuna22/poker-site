@@ -306,7 +306,12 @@ export default function Lobby({ token, user, onUser, onSignOut }) {
           <span className="brand__name">No Rake Club</span>
         </div>
         <div className="lob__bar-right">
-          <button className="lob__user" type="button" onClick={() => setProfileOpen(true)}>
+          <button
+            className="lob__user"
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            title={`${Number(user.token_balance).toFixed(2)} tokens`}
+          >
             {user.username}
           </button>
           <button className="lob__signout" type="button" onClick={onSignOut}>

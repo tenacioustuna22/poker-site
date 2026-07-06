@@ -435,6 +435,35 @@
   margin: 0;
 }
 
+/* Pre-selected actions: armed locally, fired when the turn arrives */
+.preselect {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.preselect .tbl__hint { margin-right: 0.5rem; }
+.preselect__btn {
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--sage);
+  background: rgba(9, 14, 11, 0.6);
+  border: 1px solid rgba(143, 165, 152, 0.3);
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  transition: border-color 0.18s, color 0.18s, background 0.18s;
+}
+.preselect__btn:hover { border-color: rgba(216, 178, 78, 0.45); color: var(--ivory); }
+.preselect__btn:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+.preselect__btn--on {
+  color: #21190a;
+  background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+  border-color: transparent;
+}
+
 .dock__actions {
   display: flex;
   align-items: flex-end;

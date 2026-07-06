@@ -135,6 +135,8 @@ export default function TablePage({ token, user, onUser }) {
   const [modalError, setModalError] = useState('');
   const [busy, setBusy] = useState(false);
   const [raiseTo, setRaiseTo] = useState(0);
+  const [preselect, setPreselect] = useState(null);
+  const armedCall = useRef(0);
 
   useEffect(() => {
     const socket = connectSocket(token);
@@ -167,6 +169,26 @@ export default function TablePage({ token, user, onUser }) {
   useEffect(() => {
     if (myTurn && legal?.raise) setRaiseTo(legal.raise.minTo);
   }, [myTurn, minRaise]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A pre-selected action fires the moment the turn arrives. It lives only in
+  // this browser, so opponents can never see what is queued. A "Call X" armed
+  // at one price is dropped if a raise changes it.
+  useEffect(() => {
+    if (!myTurn || !preselect) return;
+    const selected = preselect;
+    setPreselect(null);
+    if (legal.check) return void act({ type: 'check' });
+    if (selected === 'check-fold') return void act({ type: 'fold' });
+    if (selected === 'call-any' && legal.call) return void act({ type: 'call' });
+    if (selected === 'check-call' && legal.call === armedCall.current) {
+      return void act({ type: 'call' });
+    }
+  }, [st, preselect]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const iFolded = Boolean(handRunning && hand.players.find((p) => p.id === user.id)?.folded);
+  useEffect(() => {
+    if (!handRunning || iFolded) setPreselect(null);
+  }, [handRunning, iFolded]);
 
   const nickname = useMemo(() => {
     const bySeat = new Map(st?.seats.filter(Boolean).map((s) => [s.userId, s.nickname]) ?? []);
@@ -208,6 +230,15 @@ export default function TablePage({ token, user, onUser }) {
   const slotFor = (i) => SLOTS[((i - rot + n) % n) % 8];
   const handPlayerOf = (userId) => hand?.players.find((p) => p.id === userId) ?? null;
   const me = handPlayerOf(user.id);
+  const myToCall = handRunning && me
+    ? Math.max(0, Math.min(hand.currentBet - me.streetContributed, me.stack))
+    : 0;
+
+  function togglePreselect(kind) {
+    if (preselect === kind) return setPreselect(null);
+    if (kind === 'check-call') armedCall.current = myToCall;
+    setPreselect(kind);
+  }
   const board = hand?.board ?? [];
   const actorName = handRunning && hand.actor !== user.id ? nickname(hand.actor) : null;
   const activeCount = st.seats.filter((s) => s && !s.sittingOut).length;
@@ -341,7 +372,36 @@ export default function TablePage({ token, user, onUser }) {
             {activeCount >= 2 ? 'Next hand is on the way…' : 'Waiting for another player to sit down.'}
           </p>
         )}
-        {seated && handRunning && !myTurn && (
+        {seated && handRunning && !myTurn && me && !me.folded && !me.allIn && (
+          <div className="preselect" role="group" aria-label="Pre-select your next action">
+            <span className="tbl__hint">Waiting on {actorName}…</span>
+            <button
+              type="button"
+              className={`preselect__btn ${preselect === 'check-fold' ? 'preselect__btn--on' : ''}`}
+              aria-pressed={preselect === 'check-fold'}
+              onClick={() => togglePreselect('check-fold')}
+            >
+              Check/Fold
+            </button>
+            <button
+              type="button"
+              className={`preselect__btn ${preselect === 'check-call' ? 'preselect__btn--on' : ''}`}
+              aria-pressed={preselect === 'check-call'}
+              onClick={() => togglePreselect('check-call')}
+            >
+              {myToCall > 0 ? `Call ${fmt(myToCall)}` : 'Check'}
+            </button>
+            <button
+              type="button"
+              className={`preselect__btn ${preselect === 'call-any' ? 'preselect__btn--on' : ''}`}
+              aria-pressed={preselect === 'call-any'}
+              onClick={() => togglePreselect('call-any')}
+            >
+              Call any
+            </button>
+          </div>
+        )}
+        {seated && handRunning && !myTurn && (!me || me.folded || me.allIn) && (
           <p className="tbl__hint">{me && !me.folded ? `Waiting on ${actorName}…` : 'Hand in progress.'}</p>
         )}
         {myTurn && (

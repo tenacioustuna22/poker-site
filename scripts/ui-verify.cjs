@@ -103,18 +103,25 @@ async function sit(page, name) {
 
   await a.bringToFront();
   await sleep(5200);
-  const actorPage = (await a.$('.dock__actions')) ? a : b;
-  await actorPage.bringToFront();
-  const raised = await clickByText(actorPage, '.dock__actions .act', 'Raise to');
-  if (!raised) await clickByText(actorPage, '.dock__actions .act', 'Check');
-  console.log(raised ? 'raised' : 'checked');
-  await sleep(700);
+  const aIsActor = Boolean(await a.$('.dock__actions'));
+  const actorPage = aIsActor ? a : b;
+  const otherPage = aIsActor ? b : a;
 
-  await a.bringToFront();
-  await a.screenshot({ path: 'screenshots/table-hand-a.png' });
-  await b.bringToFront();
-  await b.screenshot({ path: 'screenshots/table-hand-b.png' });
-  console.log('saved table-hand-a.png / table-hand-b.png (mid-hand)');
+  // The waiting player arms a pre-selected Check/Fold, then the actor raises:
+  // the armed fold must fire on its own and end the hand.
+  await otherPage.bringToFront();
+  await waitFor(otherPage, '.preselect__btn');
+  await clickByText(otherPage, '.preselect__btn', 'Check/Fold');
+  await otherPage.screenshot({ path: 'screenshots/table-hand-b.png' });
+  console.log('armed Check/Fold on the waiting player; saved table-hand-b.png');
+
+  await actorPage.bringToFront();
+  await actorPage.screenshot({ path: 'screenshots/table-hand-a.png' });
+  const raised = await clickByText(actorPage, '.dock__actions .act', 'Raise to');
+  console.log(raised ? 'raised' : 'FAIL: no raise button');
+  await waitFor(actorPage, '.oval__result', 4000);
+  console.log('PASS: pre-selected Check/Fold auto-folded to the raise');
+  await actorPage.screenshot({ path: 'screenshots/table-result.png' });
 
   for (const [p, name] of [[b, 'B'], [a, 'A']]) {
     await p.bringToFront();
