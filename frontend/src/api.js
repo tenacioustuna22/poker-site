@@ -47,5 +47,17 @@ export const getSubscription = (token) => request('/api/subscription', { token }
 export const subscriptionAction = (token, action, plan) =>
   request(`/api/subscription/${action}`, { method: 'POST', body: plan ? { plan } : {}, token });
 
+export const forgotPassword = (username) =>
+  request('/api/auth/forgot', { method: 'POST', body: { username } });
+
+export const resetPassword = (token, password) =>
+  request('/api/auth/reset', { method: 'POST', body: { token, password } });
+
+export const changePassword = (token, currentPassword, newPassword) =>
+  request('/api/auth/change-password', { method: 'POST', body: { currentPassword, newPassword }, token });
+
+export const logoutAll = (token) =>
+  request('/api/auth/logout-all', { method: 'POST', body: {}, token });
+
 export const deposit = (token, amount) =>
   request('/api/users/deposit', { method: 'POST', body: { amount }, token });

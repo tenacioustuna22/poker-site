@@ -10,6 +10,8 @@ import {
   requestWithdrawal,
   getSubscription,
   subscriptionAction,
+  changePassword,
+  logoutAll,
 } from '../api';
 import { fmt } from '../money';
 import SeatMap from '../components/SeatMap.jsx';
@@ -158,7 +160,75 @@ function JoinByCode({ token }) {
   );
 }
 
-function ProfileModal({ token, user, onClose }) {
+function SecuritySection({ token, onToken, onSignOut }) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    setBusy(true);
+    try {
+      const { token: fresh } = await changePassword(token, current, next);
+      onToken(fresh);
+      setMessage('Password updated — every other session was signed out.');
+      setCurrent('');
+      setNext('');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="profile__security" onSubmit={submit}>
+      <p className="rail-card__label">Security</p>
+      <input
+        className="field__input profile__pw"
+        type="password"
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+        autoComplete="current-password"
+        placeholder="Current password"
+        aria-label="Current password"
+      />
+      <input
+        className="field__input profile__pw"
+        type="password"
+        value={next}
+        onChange={(e) => setNext(e.target.value)}
+        autoComplete="new-password"
+        placeholder="New password (8+ characters)"
+        aria-label="New password"
+      />
+      {error && <p className="rail-card__error" role="alert">{error}</p>}
+      {message && <p className="profile__ok" role="status">{message}</p>}
+      <div className="profile__secActions">
+        <button className="chip-btn" type="submit" disabled={busy || !current || next.length < 8}>
+          Change password
+        </button>
+        <button
+          className="chip-btn"
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            await logoutAll(token).catch(() => {});
+            onSignOut();
+          }}
+        >
+          Sign out everywhere
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ProfileModal({ token, user, onClose, onToken, onSignOut }) {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
 
@@ -220,6 +290,8 @@ function ProfileModal({ token, user, onClose }) {
             </div>
           </>
         )}
+
+        <SecuritySection token={token} onToken={onToken} onSignOut={onSignOut} />
 
         <button type="button" className="chip-btn profile__close" onClick={onClose}>
           Close
@@ -561,7 +633,7 @@ function MembershipCard({ token }) {
   );
 }
 
-export default function Lobby({ token, user, onUser, onSignOut }) {
+export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
   const [tables, setTables] = useState(null);
   const [error, setError] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
@@ -659,7 +731,15 @@ export default function Lobby({ token, user, onUser, onSignOut }) {
         </aside>
       </div>
 
-      {profileOpen && <ProfileModal token={token} user={user} onClose={() => setProfileOpen(false)} />}
+      {profileOpen && (
+        <ProfileModal
+          token={token}
+          user={user}
+          onClose={() => setProfileOpen(false)}
+          onToken={onToken}
+          onSignOut={onSignOut}
+        />
+      )}
       {createOpen && <CreateGameModal token={token} user={user} onClose={() => setCreateOpen(false)} />}
     </div>
   );

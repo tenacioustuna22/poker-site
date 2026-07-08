@@ -4,6 +4,7 @@ import { getMe } from './api';
 import Landing from './pages/Landing.jsx';
 import Lobby from './pages/Lobby.jsx';
 import TablePage from './pages/TablePage.jsx';
+import ResetPage from './pages/ResetPage.jsx';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('token'));
@@ -48,11 +49,21 @@ export default function App() {
         path="/"
         element={token ? <Navigate to="/lobby" replace /> : <Landing onAuthed={handleAuthed} />}
       />
+      <Route path="/reset" element={<ResetPage />} />
       <Route
         path="/lobby"
         element={
           token && user ? (
-            <Lobby token={token} user={user} onUser={setUser} onSignOut={signOut} />
+            <Lobby
+              token={token}
+              user={user}
+              onUser={setUser}
+              onSignOut={signOut}
+              onToken={(t) => {
+                localStorage.setItem('token', t);
+                setToken(t);
+              }}
+            />
           ) : (
             <Navigate to="/" replace />
           )

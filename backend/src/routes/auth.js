@@ -1,17 +1,18 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import { query } from '../db/pool.js';
+import { requireAuth } from '../middleware/auth.js';
+import {
+  signToken,
+  requestPasswordReset,
+  resetPassword,
+  changePassword,
+  revokeAllSessions,
+} from '../services/auth.js';
 
 const router = Router();
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
-
-function signToken(user) {
-  return jwt.sign({ sub: user.id, username: user.username }, process.env.JWT_SECRET, {
-    expiresIn: '7d',
-  });
-}
 
 router.post('/register', async (req, res) => {
   const { username, password } = req.body ?? {};
@@ -29,11 +30,14 @@ router.post('/register', async (req, res) => {
     const { rows } = await query(
       `INSERT INTO users (username, password_hash)
        VALUES ($1, $2)
-       RETURNING id, username, token_balance`,
+       RETURNING id, username, token_balance, token_version`,
       [username, passwordHash]
     );
     const user = rows[0];
-    return res.status(201).json({ token: signToken(user), user });
+    return res.status(201).json({
+      token: signToken(user),
+      user: { id: user.id, username: user.username, token_balance: user.token_balance },
+    });
   } catch (err) {
     if (err.code === '23505') {
       return res.status(409).json({ error: 'Username is already taken' });
@@ -49,7 +53,7 @@ router.post('/login', async (req, res) => {
   }
 
   const { rows } = await query(
-    `SELECT id, username, password_hash, token_balance FROM users WHERE username = $1`,
+    `SELECT id, username, password_hash, token_balance, token_version FROM users WHERE username = $1`,
     [username]
   );
   const user = rows[0];
@@ -62,6 +66,40 @@ router.post('/login', async (req, res) => {
     token: signToken(user),
     user: { id: user.id, username: user.username, token_balance: user.token_balance },
   });
+});
+
+router.post('/forgot', async (req, res) => {
+  const { username } = req.body ?? {};
+  if (typeof username === 'string' && username.length > 0) {
+    const baseUrl = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+    await requestPasswordReset(username, baseUrl);
+  }
+  return res.json({ ok: true });
+});
+
+router.post('/reset', async (req, res) => {
+  const { token, password } = req.body ?? {};
+  try {
+    await resetPassword(token ?? '', password);
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/change-password', requireAuth, async (req, res) => {
+  const { currentPassword, newPassword } = req.body ?? {};
+  try {
+    const token = await changePassword(req.userId, currentPassword, newPassword);
+    return res.json({ token });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/logout-all', requireAuth, async (req, res) => {
+  await revokeAllSessions(req.userId);
+  return res.json({ ok: true });
 });
 
 export default router;

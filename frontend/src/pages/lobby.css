@@ -520,6 +520,25 @@
   width: 100%;
   margin-top: 1.1rem;
 }
+.profile__security {
+  border-top: 1px dashed #e4dac4;
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.profile__pw { font-size: 0.88rem; padding: 0.55rem 0.75rem; }
+.profile__secActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.profile__ok {
+  font-size: 0.8rem;
+  color: #2e7d5b;
+  margin: 0;
+}
 
 @media (max-width: 900px) {
   .lob__cols { grid-template-columns: 1fr; }

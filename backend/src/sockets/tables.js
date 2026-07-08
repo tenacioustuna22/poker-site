@@ -1,14 +1,15 @@
-import { verifyToken } from '../middleware/auth.js';
+import { decodeToken, assertTokenCurrent } from '../services/auth.js';
 import { assertActiveMember } from '../services/subscriptions.js';
 
 const room = (tableId) => `table:${tableId}`;
 
 export function attachTableSockets(io, manager) {
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
-      const { userId, username } = verifyToken(socket.handshake.auth?.token);
-      socket.data.userId = userId;
-      socket.data.username = username;
+      const decoded = decodeToken(socket.handshake.auth?.token);
+      await assertTokenCurrent(decoded);
+      socket.data.userId = decoded.userId;
+      socket.data.username = decoded.username;
       next();
     } catch {
       next(new Error('Unauthorized'));
@@ -33,9 +34,21 @@ export function attachTableSockets(io, manager) {
   io.on('connection', (socket) => {
     const { userId, username } = socket.data;
 
+    // Flood guard: no legitimate client emits anywhere near this rate.
+    const bucket = { count: 0, since: Date.now() };
+    const flooded = () => {
+      const now = Date.now();
+      if (now - bucket.since > 2000) {
+        bucket.since = now;
+        bucket.count = 0;
+      }
+      return ++bucket.count > 25;
+    };
+
     const handle = (event, fn) => {
       socket.on(event, async (payload, cb) => {
         const ack = typeof cb === 'function' ? cb : () => {};
+        if (flooded()) return ack({ ok: false, error: 'Slow down' });
         try {
           const tableId = Number(payload?.tableId);
           if (!manager.has(tableId)) throw new Error('Table not found');

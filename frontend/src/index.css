@@ -277,6 +277,18 @@ body {
   text-align: center;
   margin: 1.2rem 0 0;
 }
+.card__link {
+  font-size: 0.82rem;
+  color: var(--ink-dim);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline dotted #c9bfa8;
+  text-underline-offset: 3px;
+}
+.card__link:hover { color: var(--ink); }
+.card__link:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
 /* Dashboard */
 .dash__hi {

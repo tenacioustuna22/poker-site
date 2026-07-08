@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { register, login } from '../api';
+import { register, login, forgotPassword } from '../api';
 
 const TYPICAL_RAKE = 3.75;
 
@@ -66,6 +66,7 @@ function AuthCard({ onAuthed }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   const isRegister = mode === 'register';
 
@@ -82,6 +83,58 @@ function AuthCard({ onAuthed }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleForgot(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await forgotPassword(username.trim());
+      setResetSent(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (mode === 'forgot') {
+    return (
+      <div className="card">
+        <h2 className="dash__hi">Reset your password</h2>
+        {resetSent ? (
+          <p className="dash__note">
+            If that account exists, a reset link has been issued. On this local build it appears
+            in the server log.
+          </p>
+        ) : (
+          <form className="form" onSubmit={handleForgot}>
+            <label className="field">
+              <span className="field__label">Username</span>
+              <input
+                className="field__input"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+                required
+              />
+            </label>
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="submit" type="submit" disabled={busy}>
+              {busy ? 'One moment…' : 'Send reset link'}
+            </button>
+          </form>
+        )}
+        <button
+          className="submit submit--ghost"
+          type="button"
+          onClick={() => { setMode('signin'); setResetSent(false); setError(''); }}
+        >
+          Back to sign in
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -145,6 +198,17 @@ function AuthCard({ onAuthed }) {
           ? 'Your first month is on us. Cancel anytime.'
           : 'New here? Create an account — first month free.'}
       </p>
+      {!isRegister && (
+        <p className="card__foot">
+          <button
+            type="button"
+            className="card__link"
+            onClick={() => { setMode('forgot'); setError(''); }}
+          >
+            Forgot your password?
+          </button>
+        </p>
+      )}
     </div>
   );
 }

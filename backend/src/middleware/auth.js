@@ -1,17 +1,14 @@
-import jwt from 'jsonwebtoken';
+import { decodeToken, assertTokenCurrent } from '../services/auth.js';
 
-export function verifyToken(token) {
-  const payload = jwt.verify(token, process.env.JWT_SECRET);
-  return { userId: payload.sub, username: payload.username };
-}
-
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Missing or invalid authorization header' });
   }
   try {
-    req.userId = verifyToken(header.slice(7)).userId;
+    const decoded = decodeToken(header.slice(7));
+    await assertTokenCurrent(decoded);
+    req.userId = decoded.userId;
     next();
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' });
