@@ -1,9 +1,11 @@
 import { io } from 'socket.io-client';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const API_URL =
+  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:4000');
 
 export function connectSocket(token) {
-  return io(API_URL, { auth: { token }, transports: ['websocket'] });
+  const opts = { auth: { token }, transports: ['websocket'] };
+  return API_URL ? io(API_URL, opts) : io(opts);
 }
 
 export function emitWithAck(socket, event, payload) {

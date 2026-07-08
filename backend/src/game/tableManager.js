@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { Table } from './table.js';
 import { deriveHandStats } from './handStats.js';
 import * as store from '../db/tableStore.js';
+import { log } from '../log.js';
 
 const DEFAULT_TABLES = [
   { name: 'Emerald Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
@@ -27,6 +28,23 @@ export class TableManager {
     this.actionTimers = new Map();
     this.nextHandTimers = new Map();
     this.onChange = null;
+    this.draining = false;
+  }
+
+  // Deploy drain: no new hands start, live hands play out (action timeouts
+  // still auto-act), and this resolves once every table is between hands —
+  // the moment all chips are at a durable DB boundary.
+  async drain(timeoutMs = 120000) {
+    this.draining = true;
+    for (const t of this.nextHandTimers.values()) clearTimeout(t);
+    this.nextHandTimers.clear();
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if ([...this.tables.values()].every((t) => !t.handRunning())) return true;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    log.warn('drain timed out with hands still running; they will void on restart');
+    return false;
   }
 
   // In-flight hands are memory-only; the DB always holds the last hand
@@ -267,10 +285,11 @@ export class TableManager {
         });
         hand.settled = true;
         table.takeSettlements();
+        log.info({ tableId: table.id, pot: record.pot, players: seats.length }, 'hand boundary synced');
       } catch (err) {
         // Settlements and the unsettled flag stay in place; the next boundary
         // sync persists a superseding snapshot, so no funds are lost.
-        console.error(`boundary sync failed for table ${table.id}, will retry:`, err);
+        log.error({ tableId: table.id, err: err.message }, 'boundary sync failed, will retry');
       }
     }
     this.#armTimers(table);
@@ -292,20 +311,20 @@ export class TableManager {
       const timer = setTimeout(() => {
         this.#run(table.id, async () => {
           if (table.autoAct(actorId)) await this.#postProcess(table);
-        }).catch((err) => console.error('autoAct failed:', err));
+        }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'autoAct failed'));
       }, delay);
       this.actionTimers.set(table.id, timer);
       return;
     }
 
-    if (table.canStartHand() && !this.nextHandTimers.has(table.id)) {
+    if (!this.draining && table.canStartHand() && !this.nextHandTimers.has(table.id)) {
       const timer = setTimeout(() => {
         this.nextHandTimers.delete(table.id);
         this.#run(table.id, async () => {
-          if (!table.canStartHand()) return;
+          if (this.draining || !table.canStartHand()) return;
           table.startHand();
           await this.#postProcess(table);
-        }).catch((err) => console.error('startHand failed:', err));
+        }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'startHand failed'));
       }, this.nextHandDelayMs);
       this.nextHandTimers.set(table.id, timer);
     }

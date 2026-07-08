@@ -155,3 +155,26 @@ test('a crash mid-hand voids the hand: chips revert to the last boundary', async
   assert.equal(await getBalance(pool, alice), '39.80');
   assert.equal(await getBalance(pool, bob), '30.00');
 });
+
+test('drain lets the live hand finish, blocks new ones, then resolves', async () => {
+  const m = await newManager();
+  const table = m.tables.get(tableId);
+
+  await m.setPresence(tableId, alice, true);
+  await m.setPresence(tableId, bob, true);
+  await until(() => table.hand !== null && table.hand.phase === 'acting');
+
+  const drained = m.drain(5000);
+  let resolved = false;
+  drained.then(() => (resolved = true));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(resolved, false, 'drain waits while a hand is running');
+  assert.equal(m.nextHandTimers.size, 0);
+
+  await m.act(tableId, table.hand.currentActorId(), { type: 'fold' });
+  assert.equal(await drained, true, 'drain resolves once the hand completes');
+
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(table.handRunning(), false, 'no new hand starts while draining');
+  m.stop();
+});

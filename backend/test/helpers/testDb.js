@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import pg from 'pg';
 
 const PG_BASE = process.env.PG_BASE_URL ?? 'postgresql://postgres:postgres@localhost:5432';
@@ -14,8 +13,8 @@ export async function setupTestDb(dbName) {
 
   process.env.DATABASE_URL = `${PG_BASE}/${dbName}`;
   const { pool } = await import('../../src/db/pool.js');
-  const schema = readFileSync(new URL('../../src/db/schema.sql', import.meta.url), 'utf8');
-  await pool.query(schema);
+  const { runMigrations } = await import('../../src/db/migrate.js');
+  await runMigrations(pool);
   await pool.query(
     'TRUNCATE crypto_transfers, hand_players, hands, token_transactions, table_seats, tables, users RESTART IDENTITY CASCADE'
   );

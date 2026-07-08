@@ -130,6 +130,7 @@ export default function TablePage({ token, user, onUser }) {
   const socketRef = useRef(null);
   const [st, setSt] = useState(null);
   const [toast, setToast] = useState('');
+  const [notice, setNotice] = useState('');
   const [buySeat, setBuySeat] = useState(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [modalError, setModalError] = useState('');
@@ -142,6 +143,9 @@ export default function TablePage({ token, user, onUser }) {
     const socket = connectSocket(token);
     socketRef.current = socket;
     socket.on('table:state', setSt);
+    socket.on('server:draining', () =>
+      setNotice('The room is restarting after this hand — your chips are safe.')
+    );
     socket.on('connect', () => {
       emitWithAck(socket, 'table:join', { tableId: Number(tableId) })
         .then((res) => setSt(res.state))
@@ -476,6 +480,7 @@ export default function TablePage({ token, user, onUser }) {
       </footer>
 
       {toast && <p className="tbl__toast" role="alert">{toast}</p>}
+      {notice && <p className="tbl__toast tbl__toast--notice" role="status">{notice}</p>}
 
       {buySeat !== null && (
         <AmountModal
