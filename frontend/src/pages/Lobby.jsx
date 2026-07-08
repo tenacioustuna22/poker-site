@@ -12,6 +12,7 @@ import {
   subscriptionAction,
   changePassword,
   logoutAll,
+  getHands,
 } from '../api';
 import { fmt } from '../money';
 import SeatMap from '../components/SeatMap.jsx';
@@ -228,7 +229,93 @@ function SecuritySection({ token, onToken, onSignOut }) {
   );
 }
 
-function ProfileModal({ token, user, onClose, onToken, onSignOut }) {
+const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
+
+function CardChip({ code }) {
+  const rank = code.slice(0, -1) === 'T' ? '10' : code.slice(0, -1);
+  const suit = code.slice(-1);
+  return (
+    <span className={`hist__card ${suit === 'h' || suit === 'd' ? 'hist__card--red' : ''}`}>
+      {rank}{SUIT_GLYPH[suit]}
+    </span>
+  );
+}
+
+function outcomeFor(row, userId) {
+  const mine = row.result.showdown?.find((s) => s.playerId === userId);
+  if (row.won) {
+    if (mine?.hand) return `Won — ${mine.hand}`;
+    return row.result.reason === 'folds' ? 'Won — everyone folded' : 'Won';
+  }
+  if (mine) return `Lost — ${mine.hand}`;
+  return row.vpip ? 'Folded' : 'Folded preflop';
+}
+
+function HandHistoryModal({ token, user, onClose }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    getHands(token)
+      .then(setData)
+      .catch((err) => setError(err.message));
+  }, [token]);
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Hand history">
+      <div className="modal__card modal__card--wide">
+        <p className="rail-card__label">Hand history</p>
+        <h2 className="profile__name">Your last {data?.hands.length ?? ''} hands</h2>
+
+        {error && <p className="error" role="alert">{error}</p>}
+        {!data && !error && <p className="profile__wait">Dealing them back out…</p>}
+        {data?.hands.length === 0 && (
+          <p className="profile__wait">No hands yet — take a seat and play one.</p>
+        )}
+
+        <div className="hist">
+          {data?.hands.map((row) => {
+            const mine = row.result.showdown?.find((s) => s.playerId === user.id);
+            return (
+              <div className="hist__row" key={row.id}>
+                <div className="hist__top">
+                  <span className="hist__table">{row.table_name}</span>
+                  <span className="hist__when">
+                    {new Date(row.played_at).toLocaleString('en-US', {
+                      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+                    })}
+                  </span>
+                </div>
+                <div className="hist__mid">
+                  <span className="hist__cards">
+                    {mine?.hole ? mine.hole.map((c) => <CardChip key={c} code={c} />) : <span className="hist__mucked">— —</span>}
+                    <span className="hist__sep" aria-hidden="true">│</span>
+                    {row.board.length > 0
+                      ? row.board.map((c) => <CardChip key={c} code={c} />)
+                      : <span className="hist__mucked">no flop</span>}
+                  </span>
+                  <b className={row.chips_delta > 0 ? 'hist__net--up' : row.chips_delta < 0 ? 'hist__net--down' : ''}>
+                    {row.chips_delta > 0 ? '+' : ''}{fmt(row.chips_delta)}
+                  </b>
+                </div>
+                <div className="hist__bottom">
+                  <span>{outcomeFor(row, user.id)}</span>
+                  <span className="hist__pot">pot {fmt(row.pot)}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <button type="button" className="chip-btn profile__close" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ProfileModal({ token, user, onClose, onToken, onSignOut, onHistory }) {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
 
@@ -293,9 +380,14 @@ function ProfileModal({ token, user, onClose, onToken, onSignOut }) {
 
         <SecuritySection token={token} onToken={onToken} onSignOut={onSignOut} />
 
-        <button type="button" className="chip-btn profile__close" onClick={onClose}>
-          Close
-        </button>
+        <div className="profile__secActions profile__close">
+          <button type="button" className="chip-btn" onClick={onHistory}>
+            Hand history
+          </button>
+          <button type="button" className="chip-btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -731,14 +823,18 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
         </aside>
       </div>
 
-      {profileOpen && (
+      {profileOpen === true && (
         <ProfileModal
           token={token}
           user={user}
           onClose={() => setProfileOpen(false)}
           onToken={onToken}
           onSignOut={onSignOut}
+          onHistory={() => setProfileOpen('history')}
         />
+      )}
+      {profileOpen === 'history' && (
+        <HandHistoryModal token={token} user={user} onClose={() => setProfileOpen(false)} />
       )}
       {createOpen && <CreateGameModal token={token} user={user} onClose={() => setCreateOpen(false)} />}
     </div>

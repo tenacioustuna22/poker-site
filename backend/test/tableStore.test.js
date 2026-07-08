@@ -109,3 +109,16 @@ test('syncHandBoundary records hand history and userStats aggregates it', async 
   assert.equal(fresh.hands_played, 0);
   assert.equal(fresh.net_chips, 0);
 });
+
+test('userHands returns recent hands newest-first with names resolved', async () => {
+  const { hands, names } = await store.userHands(alice);
+  assert.equal(hands.length, 2);
+  assert.ok(hands[0].id > hands[1].id, 'newest first');
+  assert.equal(hands[0].table_name, 'Test');
+  assert.deepEqual(hands[0].board, ['As', 'Kd', '7c']);
+  assert.equal(hands[0].won, true);
+  assert.equal(hands[0].chips_delta, 60);
+  assert.equal(names[alice], 'alice');
+  const { hands: none } = await store.userHands(999999);
+  assert.equal(none.length, 0);
+});

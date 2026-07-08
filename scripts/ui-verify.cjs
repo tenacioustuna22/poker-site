@@ -149,6 +149,11 @@ async function sit(page, name) {
   await waitFor(a, '.profile__grid');
   await a.screenshot({ path: 'screenshots/profile.png' });
   console.log('saved profile.png');
+  await clickByText(a, '.profile__secActions .chip-btn', 'Hand history');
+  await waitFor(a, '.hist__row');
+  const histCount = await a.evaluate(() => document.querySelectorAll('.hist__row').length);
+  console.log(`PASS: hand history shows ${histCount} hands`);
+  await a.screenshot({ path: 'screenshots/hand-history.png' });
   await a.evaluate(() => document.querySelector('.profile__close').click());
 
   // Wallet: a +25 deposit goes pending with a mock address, then confirms

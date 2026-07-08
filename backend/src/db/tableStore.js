@@ -147,6 +147,31 @@ export async function deposit({ userId, amount }) {
   });
 }
 
+export async function userHands(userId, limit = 25) {
+  const { rows } = await pool.query(
+    `SELECT h.id, h.board, h.pot, h.result, h.played_at, t.name AS table_name,
+            hp.won, hp.vpip, hp.showdown, hp.chips_delta
+     FROM hand_players hp
+     JOIN hands h ON h.id = hp.hand_id
+     JOIN tables t ON t.id = h.table_id
+     WHERE hp.user_id = $1
+     ORDER BY h.id DESC
+     LIMIT $2`,
+    [userId, limit]
+  );
+  const ids = new Set();
+  for (const r of rows) {
+    for (const w of r.result.winners ?? []) ids.add(w.playerId);
+    for (const s of r.result.showdown ?? []) ids.add(s.playerId);
+  }
+  let names = {};
+  if (ids.size > 0) {
+    const res = await pool.query(`SELECT id, username FROM users WHERE id = ANY($1)`, [[...ids]]);
+    names = Object.fromEntries(res.rows.map((u) => [u.id, u.username]));
+  }
+  return { hands: rows, names };
+}
+
 export async function loadTables() {
   const { rows: tables } = await pool.query(`SELECT * FROM tables ORDER BY id`);
   const { rows: seats } = await pool.query(
