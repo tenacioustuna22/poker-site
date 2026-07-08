@@ -1,5 +1,5 @@
 import { shuffledDeck, cardToString } from './cards.js';
-import { evaluateHand } from './evaluator.js';
+import { evaluateHand, describeHand } from './evaluator.js';
 import { buildPots, distributePots } from './pots.js';
 
 const STREET_DEALS = { flop: 3, turn: 1, river: 1 };
@@ -312,7 +312,12 @@ export class Hand {
   }
 
   getState(viewerId) {
+    const viewer = this.players.find((p) => p.id === viewerId);
     return {
+      handLabel:
+        viewer && !viewer.folded && viewer.hole.length === 2
+          ? describeHand([...viewer.hole, ...this.board])
+          : null,
       street: this.street,
       phase: this.phase,
       board: this.board.map(cardToString),

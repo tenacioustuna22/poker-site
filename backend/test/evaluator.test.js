@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateHand } from '../src/game/evaluator.js';
+import { evaluateHand, describeHand } from '../src/game/evaluator.js';
 import { parseCards } from '../src/game/cards.js';
 
 const evalStr = (s) => evaluateHand(parseCards(s));
@@ -111,4 +111,13 @@ test('high card compared through fifth card', () => {
 
 test('board plays: identical best five yields a tie', () => {
   ties('As Ks Qs Js Ts 2h 3d', 'As Ks Qs Js Ts 8h 7d');
+});
+
+test('describeHand gives player-facing labels at any street', () => {
+  assert.equal(describeHand(parseCards('As Ad')), 'Pair of Aces');
+  assert.equal(describeHand(parseCards('Ks 7d')), 'King high');
+  assert.equal(describeHand(parseCards('6s 6d Ah 9c 2d')), 'Pair of Sixes');
+  assert.equal(describeHand(parseCards('9h 9d 4s 4c Ad')), 'Two Pair');
+  assert.equal(describeHand(parseCards('6h 6d 6s 2c 2d Kh 3s')), 'Full House');
+  assert.equal(describeHand(parseCards('2h 5h 9h Jh Ah Kd 3s')), 'Flush');
 });

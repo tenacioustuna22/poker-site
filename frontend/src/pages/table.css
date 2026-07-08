@@ -437,6 +437,26 @@
 .tbl__myCards .pcard:first-child { transform: rotate(-6deg) translateY(2px); }
 .tbl__myCards .pcard:last-child { transform: rotate(6deg); }
 
+/* What the viewer's hole cards currently make, shown at their seat */
+.tbl__myHand {
+  position: absolute;
+  left: 50%;
+  top: 103%;
+  transform: translate(-50%, -50%);
+  margin-top: 2.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brass-bright);
+  background: rgba(9, 14, 11, 0.85);
+  border: 1px solid rgba(216, 178, 78, 0.35);
+  border-radius: 999px;
+  padding: 0.16rem 0.6rem;
+  white-space: nowrap;
+  z-index: 3;
+}
+
 /* ---------- Action dock ---------- */
 .tbl__dock {
   position: relative;

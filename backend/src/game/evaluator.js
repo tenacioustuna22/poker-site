@@ -103,3 +103,31 @@ export function evaluateHand(cards) {
   const { score, category } = evaluate(cards);
   return { score, category, name: CATEGORY_NAMES[category] };
 }
+
+const RANK_WORDS = {
+  2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six', 7: 'Seven', 8: 'Eight',
+  9: 'Nine', 10: 'Ten', 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace',
+};
+const RANK_PLURALS = {
+  2: 'Twos', 3: 'Threes', 4: 'Fours', 5: 'Fives', 6: 'Sixes', 7: 'Sevens', 8: 'Eights',
+  9: 'Nines', 10: 'Tens', 11: 'Jacks', 12: 'Queens', 13: 'Kings', 14: 'Aces',
+};
+
+// Player-facing label for the hand they currently hold, from any number of
+// cards (two preflop up to seven on the river).
+export function describeHand(cards) {
+  const { category } = evaluate(cards);
+  if (category === 0) {
+    const high = Math.max(...cards.map((c) => c.rank));
+    return `${RANK_WORDS[high]} high`;
+  }
+  if (category === 1) {
+    const counts = new Map();
+    for (const c of cards) counts.set(c.rank, (counts.get(c.rank) ?? 0) + 1);
+    const pairRank = [...counts.entries()]
+      .filter(([, n]) => n >= 2)
+      .sort((a, b) => b[0] - a[0])[0][0];
+    return `Pair of ${RANK_PLURALS[pairRank]}`;
+  }
+  return CATEGORY_NAMES[category];
+}

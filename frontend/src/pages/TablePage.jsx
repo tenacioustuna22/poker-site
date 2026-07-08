@@ -375,6 +375,9 @@ export default function TablePage({ token, user, onUser }) {
               <PlayingCard code={me.hole[1]} big />
             </div>
           )}
+          {me && !me.folded && hand.handLabel && (
+            <span className="tbl__myHand" role="status">{hand.handLabel}</span>
+          )}
         </div>
       </div>
 

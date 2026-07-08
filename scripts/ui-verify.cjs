@@ -106,11 +106,17 @@ async function sit(page, name) {
   await a.screenshot({ path: 'screenshots/table-seated.png' });
   console.log('saved table-seated.png (pre-hand)');
 
-  await a.bringToFront();
-  await sleep(5200);
-  const aIsActor = Boolean(await a.$('.dock__actions'));
-  const actorPage = aIsActor ? a : b;
-  const otherPage = aIsActor ? b : a;
+  // Wait for whichever player actually gets the turn (a hand may already be
+  // mid-flight if a previous run left players seated).
+  let actorPage = null;
+  const turnDeadline = Date.now() + 15000;
+  while (!actorPage && Date.now() < turnDeadline) {
+    if (await a.$('.dock__actions')) actorPage = a;
+    else if (await b.$('.dock__actions')) actorPage = b;
+    else await sleep(200);
+  }
+  if (!actorPage) throw new Error('Timed out waiting for a hand to start');
+  const otherPage = actorPage === a ? b : a;
 
   // The waiting player arms a pre-selected Check/Fold, then the actor raises:
   // the armed fold must fire on its own and end the hand.
