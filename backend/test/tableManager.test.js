@@ -178,3 +178,19 @@ test('drain lets the live hand finish, blocks new ones, then resolves', async ()
   assert.equal(table.handRunning(), false, 'no new hand starts while draining');
   m.stop();
 });
+
+test('table state exposes the action clock while someone is on it', async () => {
+  const m = await newManager();
+  const table = m.tables.get(tableId);
+  await m.setPresence(tableId, alice, true);
+  await m.setPresence(tableId, bob, true);
+  await until(() => table.hand !== null && table.hand.phase === 'acting');
+
+  const { acting } = m.state(tableId, alice);
+  assert.ok(acting.deadline > Date.now(), 'deadline is in the future');
+  assert.equal(acting.total, 5000);
+
+  await m.act(tableId, table.hand.currentActorId(), { type: 'fold' });
+  assert.equal(m.state(tableId, alice).acting, null);
+  m.stop();
+});

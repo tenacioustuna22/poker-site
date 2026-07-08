@@ -339,6 +339,41 @@
   from { opacity: 0; transform: translateY(-20px) scale(0.75); }
 }
 
+/* Time remaining for the player on the clock */
+.seat__timer {
+  width: 6.4rem;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(9, 14, 11, 0.75);
+  border: 1px solid rgba(143, 165, 152, 0.25);
+  overflow: hidden;
+}
+.seat__timer i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--brass), var(--brass-bright));
+  transition: width 0.2s linear;
+}
+.seat__timer i.seat__timer--low {
+  background: linear-gradient(90deg, #8f3b2e, var(--clay));
+}
+
+.dock__clock {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--sage);
+  border: 1px solid rgba(143, 165, 152, 0.3);
+  border-radius: 10px;
+  padding: 0.85rem 0.7rem;
+  min-width: 3.2rem;
+  text-align: center;
+}
+.dock__clock--low {
+  color: var(--clay);
+  border-color: rgba(197, 107, 92, 0.55);
+}
+
 .seat__tag {
   font-family: var(--font-mono);
   font-size: 0.58rem;

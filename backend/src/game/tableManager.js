@@ -26,6 +26,7 @@ export class TableManager {
     this.meta = new Map();
     this.queues = new Map();
     this.actionTimers = new Map();
+    this.actionDeadlines = new Map();
     this.nextHandTimers = new Map();
     this.onChange = null;
     this.draining = false;
@@ -178,10 +179,16 @@ export class TableManager {
 
   state(tableId, viewerId) {
     const meta = this.meta.get(tableId);
+    const table = this.#get(tableId);
+    const clock = this.actionDeadlines.get(tableId);
     return {
-      ...this.#get(tableId).state(viewerId),
+      ...table.state(viewerId),
       isPrivate: meta?.isPrivate ?? false,
       inviteCode: meta?.isPrivate ? meta.inviteCode : null,
+      acting:
+        clock && table.hand?.phase === 'acting'
+          ? { deadline: clock.deadline, total: clock.total }
+          : null,
     };
   }
 
@@ -299,6 +306,7 @@ export class TableManager {
   #armTimers(table) {
     clearTimeout(this.actionTimers.get(table.id));
     this.actionTimers.delete(table.id);
+    this.actionDeadlines.delete(table.id);
 
     if (table.hand && table.hand.phase === 'acting') {
       clearTimeout(this.nextHandTimers.get(table.id));
@@ -308,6 +316,7 @@ export class TableManager {
       const delay = table.getSeat(actorId)?.connected
         ? this.actionTimeoutMs
         : this.disconnectedTimeoutMs;
+      this.actionDeadlines.set(table.id, { deadline: Date.now() + delay, total: delay });
       const timer = setTimeout(() => {
         this.#run(table.id, async () => {
           if (table.autoAct(actorId)) await this.#postProcess(table);

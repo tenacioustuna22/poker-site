@@ -28,7 +28,18 @@ function PlayingCard({ code, big = false }) {
   );
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder }) {
+// Ticks only while someone is on the clock.
+function useNow(active) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(id);
+  }, [active]);
+  return now;
+}
+
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -80,6 +91,14 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
           <span className="seat__stack">{fmt(seat.chips)}</span>
         </span>
       </div>
+      {isActor && timerPct !== null && (
+        <span className="seat__timer" aria-hidden="true">
+          <i
+            className={timerPct < 0.25 ? 'seat__timer--low' : ''}
+            style={{ width: `${Math.round(timerPct * 100)}%` }}
+          />
+        </span>
+      )}
       {seat.sittingOut && <span className="seat__tag">Sitting out</span>}
       {!seat.connected && !seat.sittingOut && <span className="seat__tag">Away</span>}
       {handPlayer?.allIn && !folded && <span className="seat__tag seat__tag--allin">All-in</span>}
@@ -201,6 +220,12 @@ export default function TablePage({ token, user, onUser }) {
   useEffect(() => {
     prevBoardLen.current = boardLen;
   }, [boardLen]);
+
+  const acting = handRunning ? st.acting : null;
+  const clockNow = useNow(Boolean(acting));
+  const remainingMs = acting ? Math.max(0, acting.deadline - clockNow) : 0;
+  const timerPct = acting ? Math.min(1, remainingMs / acting.total) : null;
+  const secondsLeft = Math.ceil(remainingMs / 1000);
 
   const nickname = useMemo(() => {
     const bySeat = new Map(st?.seats.filter(Boolean).map((s) => [s.userId, s.nickname]) ?? []);
@@ -369,6 +394,7 @@ export default function TablePage({ token, user, onUser }) {
               showdown={showdown}
               canTake={!seated}
               dealOrder={(i - rot + n) % n}
+              timerPct={timerPct}
               onTake={() => { setModalError(''); setBuySeat(i); }}
             />
           ))}
@@ -426,6 +452,14 @@ export default function TablePage({ token, user, onUser }) {
         )}
         {myTurn && (
           <div className="dock__actions">
+            {acting && (
+              <span
+                className={`dock__clock ${secondsLeft <= 7 ? 'dock__clock--low' : ''}`}
+                aria-label={`${secondsLeft} seconds to act`}
+              >
+                {secondsLeft}s
+              </span>
+            )}
             <button type="button" className="act act--fold" onClick={() => act({ type: 'fold' })} disabled={busy}>
               Fold
             </button>
