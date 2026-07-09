@@ -67,6 +67,8 @@ function AuthCard({ onAuthed }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState('');
 
   const isRegister = mode === 'register';
 
@@ -75,9 +77,14 @@ function AuthCard({ onAuthed }) {
     setError('');
     setBusy(true);
     try {
-      const fn = isRegister ? register : login;
-      const { token, user } = await fn(username.trim(), password);
-      onAuthed(token, user);
+      const res = isRegister
+        ? await register(username.trim(), password)
+        : await login(username.trim(), password, needsCode ? code.trim() : undefined);
+      if (res.requires2fa) {
+        setNeedsCode(true);
+        return;
+      }
+      onAuthed(res.token, res.user);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -186,10 +193,26 @@ function AuthCard({ onAuthed }) {
           />
         </label>
 
+        {needsCode && !isRegister && (
+          <label className="field">
+            <span className="field__label">Authenticator code</span>
+            <input
+              className="field__input"
+              inputMode="numeric"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="6-digit code"
+              autoComplete="one-time-code"
+              required
+            />
+          </label>
+        )}
+
         {error && <p className="error" role="alert">{error}</p>}
 
         <button className="submit" type="submit" disabled={busy}>
-          {busy ? 'One moment…' : isRegister ? 'Create account' : 'Sign in'}
+          {busy ? 'One moment…' : isRegister ? 'Create account' : needsCode ? 'Verify code' : 'Sign in'}
         </button>
       </form>
 

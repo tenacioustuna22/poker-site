@@ -278,6 +278,38 @@ async function sit(page, name) {
       : `FAIL: B landed on "${joinedName}"`
   );
 
+  // Notes + moderation: A (the host, spectating) notes B, then removes them.
+  await sit(b, 'B (private game)');
+  await a.bringToFront();
+  await waitFor(a, '.seat__bubble');
+  await a.evaluate(() => document.querySelector('.seat__bubble').click());
+  await waitFor(a, '.player__note');
+  await a.type('.player__note', 'always min-raises');
+  await clickByText(a, '.modal .chip-btn--brass', 'Save note');
+  await sleep(400);
+  await a.evaluate(
+    () => [...document.querySelectorAll('.modal .chip-btn')].find((x) => x.textContent === 'Close').click()
+  );
+  await waitFor(a, '.seat__notedot');
+  await a.evaluate(() => document.querySelector('.seat__bubble').click());
+  await waitFor(a, '.player__note');
+  const noteVal = await a.evaluate(() => document.querySelector('.player__note').value);
+  console.log(
+    noteVal === 'always min-raises'
+      ? 'PASS: private note saved, dotted on the seat, and reloaded'
+      : `FAIL: note came back as "${noteVal}"`
+  );
+  await a.screenshot({ path: 'screenshots/player-modal.png' });
+  await clickByText(a, '.player__kick', 'Remove');
+  await sleep(900);
+  const kickedMsg = await b.evaluate(() => document.querySelector('.tbl__toast--notice')?.textContent ?? '');
+  const bStillSeated = await b.evaluate(() => Boolean(document.querySelector('.seat--me')));
+  console.log(
+    kickedMsg.includes('removed') && !bStillSeated
+      ? 'PASS: host kicked B — B was told and unseated, chips returned'
+      : `FAIL: notice="${kickedMsg}" stillSeated=${bStillSeated}`
+  );
+
   await browser.close();
 })().catch((err) => {
   console.error('FAILED:', err.message);

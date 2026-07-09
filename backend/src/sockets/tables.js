@@ -118,6 +118,18 @@ export function attachTableSockets(io, manager) {
       return manager.leave(tableId, userId);
     });
 
+    handle('table:kick', async (tableId, { userId: target }) => {
+      const targetId = Number(target);
+      const result = await manager.kick(tableId, userId, targetId);
+      const sockets = await io.in(room(tableId)).fetchSockets();
+      for (const s of sockets) {
+        if (s.data.userId === targetId) {
+          s.emit('table:kicked', { tableId, pending: result.pending });
+        }
+      }
+      return result;
+    });
+
     handle('table:act', async (tableId, { action }) => {
       if (action && action.to !== undefined) action = { ...action, to: Number(action.to) };
       await manager.act(tableId, userId, action);

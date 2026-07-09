@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { pool, query } from '../db/pool.js';
 import { sendPasswordReset } from './mailer.js';
+import { generateSecret, verifyTotp, otpauthUrl } from './totp.js';
 
 const RESET_TTL_MS = 30 * 60 * 1000;
 const hashToken = (t) => createHash('sha256').update(t).digest('hex');
@@ -74,6 +75,48 @@ export async function resetPassword(token, newPassword) {
   } finally {
     client.release();
   }
+}
+
+// Two-factor: setup stores a pending secret, enable requires proving a code
+// from it, disable requires a current code so a stolen session can't shed it.
+export async function setupTotp(userId) {
+  const { rows } = await query(
+    `SELECT username, totp_enabled FROM users WHERE id = $1`,
+    [userId]
+  );
+  if (!rows[0]) throw new Error('User not found');
+  if (rows[0].totp_enabled) {
+    throw new Error('Two-factor is already enabled — disable it first to reset');
+  }
+  const secret = generateSecret();
+  await query(`UPDATE users SET totp_secret = $2, totp_enabled = false WHERE id = $1`, [
+    userId,
+    secret,
+  ]);
+  return { secret, otpauth: otpauthUrl(rows[0].username, secret) };
+}
+
+export async function enableTotp(userId, code) {
+  const { rows } = await query(`SELECT totp_secret, totp_enabled FROM users WHERE id = $1`, [
+    userId,
+  ]);
+  if (!rows[0]?.totp_secret) throw new Error('Set up two-factor first');
+  if (rows[0].totp_enabled) throw new Error('Two-factor is already enabled');
+  if (!verifyTotp(rows[0].totp_secret, code)) {
+    throw new Error('That code didn’t match — check your authenticator app');
+  }
+  await query(`UPDATE users SET totp_enabled = true WHERE id = $1`, [userId]);
+}
+
+export async function disableTotp(userId, code) {
+  const { rows } = await query(`SELECT totp_secret, totp_enabled FROM users WHERE id = $1`, [
+    userId,
+  ]);
+  if (!rows[0]?.totp_enabled) throw new Error('Two-factor is not enabled');
+  if (!verifyTotp(rows[0].totp_secret, code)) {
+    throw new Error('That code didn’t match — check your authenticator app');
+  }
+  await query(`UPDATE users SET totp_secret = NULL, totp_enabled = false WHERE id = $1`, [userId]);
 }
 
 // Changing the password signs out every other session; the caller gets a

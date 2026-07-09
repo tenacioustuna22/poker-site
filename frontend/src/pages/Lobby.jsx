@@ -14,6 +14,9 @@ import {
   logoutAll,
   getHands,
   getTransactions,
+  setup2fa,
+  enable2fa,
+  disable2fa,
 } from '../api';
 import { fmt } from '../money';
 import SeatMap from '../components/SeatMap.jsx';
@@ -159,6 +162,112 @@ function JoinByCode({ token }) {
       </div>
       {error && <p className="code-form__error" role="alert">{error}</p>}
     </form>
+  );
+}
+
+function TwoFactorBlock({ token, user, onUser }) {
+  const [setup, setSetup] = useState(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function run(fn, doneMsg) {
+    setError('');
+    setMessage('');
+    setBusy(true);
+    try {
+      await fn();
+      setCode('');
+      if (doneMsg) setMessage(doneMsg);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (user.totp_enabled) {
+    return (
+      <div className="twofa">
+        <p className="twofa__state">Two-factor is <b>on</b> — sign-ins need your authenticator.</p>
+        <div className="profile__secActions">
+          <input
+            className="field__input profile__pw"
+            inputMode="numeric"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="Code to turn off"
+            aria-label="Authenticator code"
+          />
+          <button
+            className="chip-btn"
+            type="button"
+            disabled={busy || code.length !== 6}
+            onClick={() =>
+              run(async () => {
+                await disable2fa(token, code.trim());
+                onUser({ ...user, totp_enabled: false });
+              }, 'Two-factor turned off.')
+            }
+          >
+            Turn off 2FA
+          </button>
+        </div>
+        {error && <p className="rail-card__error" role="alert">{error}</p>}
+        {message && <p className="profile__ok" role="status">{message}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="twofa">
+      {!setup ? (
+        <button
+          className="chip-btn"
+          type="button"
+          disabled={busy}
+          onClick={() => run(async () => setSetup(await setup2fa(token)))}
+        >
+          Set up two-factor sign-in
+        </button>
+      ) : (
+        <>
+          <p className="twofa__state">
+            Add this key to your authenticator app (manual entry), then confirm with a code:
+          </p>
+          <p className="wallet__address">{setup.secret}</p>
+          <div className="profile__secActions">
+            <input
+              className="field__input profile__pw"
+              inputMode="numeric"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="6-digit code"
+              aria-label="Authenticator code"
+            />
+            <button
+              className="chip-btn chip-btn--brass"
+              type="button"
+              disabled={busy || code.length !== 6}
+              onClick={() =>
+                run(async () => {
+                  await enable2fa(token, code.trim());
+                  setSetup(null);
+                  onUser({ ...user, totp_enabled: true });
+                }, 'Two-factor is on.')
+              }
+            >
+              Confirm
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p className="rail-card__error" role="alert">{error}</p>}
+      {message && <p className="profile__ok" role="status">{message}</p>}
+    </div>
   );
 }
 
@@ -316,7 +425,7 @@ function HandHistoryModal({ token, user, onClose }) {
   );
 }
 
-function ProfileModal({ token, user, onClose, onToken, onSignOut, onHistory }) {
+function ProfileModal({ token, user, onUser, onClose, onToken, onSignOut, onHistory }) {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
 
@@ -380,6 +489,7 @@ function ProfileModal({ token, user, onClose, onToken, onSignOut, onHistory }) {
         )}
 
         <SecuritySection token={token} onToken={onToken} onSignOut={onSignOut} />
+        <TwoFactorBlock token={token} user={user} onUser={onUser} />
 
         <div className="profile__secActions profile__close">
           <button type="button" className="chip-btn" onClick={onHistory}>
@@ -902,6 +1012,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
         <ProfileModal
           token={token}
           user={user}
+          onUser={onUser}
           onClose={() => setProfileOpen(false)}
           onToken={onToken}
           onSignOut={onSignOut}

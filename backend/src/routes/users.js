@@ -26,7 +26,7 @@ router.get('/me/hands', requireAuth, async (req, res) => {
 
 router.get('/me', requireAuth, async (req, res) => {
   const { rows } = await query(
-    `SELECT id, username, token_balance, created_at FROM users WHERE id = $1`,
+    `SELECT id, username, token_balance, totp_enabled, created_at FROM users WHERE id = $1`,
     [req.userId]
   );
   if (!rows[0]) return res.status(404).json({ error: 'User not found' });

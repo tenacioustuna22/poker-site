@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { connectSocket, emitWithAck } from '../socket';
 import { fmt } from '../money';
 import { sounds, isMuted, setMuted } from '../sounds';
+import { getNotes, saveNote } from '../api';
 import './table.css';
 
 const SLOTS = [
@@ -46,7 +47,56 @@ function useNow(active) {
   return now;
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct }) {
+function PlayerModal({ seat, note, canKick, chatMuted, busy, error, onSaveNote, onToggleMute, onKick, onClose }) {
+  const [draft, setDraft] = useState(note ?? '');
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label={`About ${seat.nickname}`}>
+      <div className="modal__card">
+        <p className="rail-card__label">Player</p>
+        <h2 className="profile__name">{seat.nickname}</h2>
+        <label className="field create__field">
+          <span className="field__label">Your private note</span>
+          <textarea
+            className="field__input player__note"
+            value={draft}
+            maxLength={500}
+            rows={3}
+            placeholder="Only you can see this."
+            onChange={(e) => { setDraft(e.target.value); setSaved(false); }}
+          />
+        </label>
+        {error && <p className="error" role="alert">{error}</p>}
+        {saved && <p className="profile__ok" role="status">Note saved.</p>}
+        <div className="modal__actions">
+          <button type="button" className="chip-btn" onClick={onClose} disabled={busy}>
+            Close
+          </button>
+          <button
+            type="button"
+            className="chip-btn chip-btn--brass"
+            disabled={busy || draft === (note ?? '')}
+            onClick={async () => { await onSaveNote(draft); setSaved(true); }}
+          >
+            Save note
+          </button>
+        </div>
+        <div className="player__tools">
+          <button type="button" className="chip-btn" onClick={onToggleMute}>
+            {chatMuted ? 'Unmute their chat' : 'Mute their chat'}
+          </button>
+          {canKick && (
+            <button type="button" className="chip-btn player__kick" disabled={busy} onClick={onKick}>
+              Remove from table
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -89,7 +139,14 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
           )}
         </span>
       )}
-      <div className={`seat__bubble ${isActor ? 'seat__bubble--actor' : ''}`}>
+      <div
+        className={`seat__bubble ${isActor ? 'seat__bubble--actor' : ''} ${!isMe && onInspect ? 'seat__bubble--click' : ''}`}
+        onClick={!isMe && onInspect ? onInspect : undefined}
+        onKeyDown={!isMe && onInspect ? (e) => e.key === 'Enter' && onInspect() : undefined}
+        role={!isMe && onInspect ? 'button' : undefined}
+        tabIndex={!isMe && onInspect ? 0 : undefined}
+        title={!isMe && onInspect ? `About ${seat.nickname}` : undefined}
+      >
         <span className="seat__avatar" aria-hidden="true">
           {seat.nickname.slice(0, 2).toUpperCase()}
         </span>
@@ -97,6 +154,7 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
           <span className="seat__name">{seat.nickname}</span>
           <span className="seat__stack">{fmt(seat.chips)}</span>
         </span>
+        {hasNote && <span className="seat__notedot" title="You have a note on this player" />}
       </div>
       {isActor && timerPct !== null && (
         <span className="seat__timer" aria-hidden="true">
@@ -175,6 +233,12 @@ export default function TablePage({ token, user, onUser }) {
   const flightSeq = useRef(0);
   const ovalRef = useRef(null);
   const prevStRef = useRef(null);
+  const [notes, setNotes] = useState({});
+  const [inspect, setInspect] = useState(null);
+  const [inspectError, setInspectError] = useState('');
+  const [mutedUsers, setMutedUsers] = useState(
+    () => new Set(JSON.parse(localStorage.getItem('nrc-muted-users') ?? '[]'))
+  );
 
   useEffect(() => {
     const socket = connectSocket(token);
@@ -187,6 +251,13 @@ export default function TablePage({ token, user, onUser }) {
       if (m.tableId !== Number(tableId)) return;
       setChat((c) => [...c.slice(-99), m]);
       if (!chatOpenRef.current) setUnread((u) => u + 1);
+    });
+    socket.on('table:kicked', ({ pending }) => {
+      setNotice(
+        pending
+          ? 'The host is removing you — you’ll be cashed out when this hand ends.'
+          : 'The host removed you from this table. Your chips went back to your balance.'
+      );
     });
     let firstConnect = true;
     socket.on('connect', () => {
@@ -269,6 +340,22 @@ export default function TablePage({ token, user, onUser }) {
     chatOpenRef.current = chatOpen;
     if (chatOpen) setUnread(0);
   }, [chatOpen]);
+
+  useEffect(() => {
+    getNotes(token)
+      .then(({ notes }) => setNotes(notes))
+      .catch(() => {});
+  }, [token]);
+
+  function toggleChatMute(userId) {
+    setMutedUsers((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      localStorage.setItem('nrc-muted-users', JSON.stringify([...next]));
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (chatOpen && chatListRef.current) {
@@ -542,6 +629,8 @@ export default function TablePage({ token, user, onUser }) {
               canTake={!seated}
               dealOrder={(i - rot + n) % n}
               timerPct={timerPct}
+              hasNote={seat ? Boolean(notes[seat.userId]) : false}
+              onInspect={seat ? () => { setInspectError(''); setInspect(seat.userId); } : undefined}
               onTake={() => { setModalError(''); setBuySeat(i); }}
             />
           ))}
@@ -682,7 +771,7 @@ export default function TablePage({ token, user, onUser }) {
               {chat.length === 0 && (
                 <p className="chat__empty">Say hello — only this table sees it.</p>
               )}
-              {chat.map((m, i) => (
+              {chat.filter((m) => !mutedUsers.has(m.userId)).map((m, i) => (
                 <p className="chat__msg" key={`${m.at}-${i}`}>
                   <b className={m.userId === user.id ? 'chat__me' : ''}>{m.username}</b> {m.text}
                 </p>
@@ -709,6 +798,39 @@ export default function TablePage({ token, user, onUser }) {
           </button>
         )}
       </div>
+
+      {inspect !== null && (() => {
+        const seat = st.seats.find((s) => s && s.userId === inspect);
+        if (!seat) return null;
+        return (
+          <PlayerModal
+            seat={seat}
+            note={notes[inspect] ?? ''}
+            canKick={st.isHost}
+            chatMuted={mutedUsers.has(inspect)}
+            busy={busy}
+            error={inspectError}
+            onClose={() => setInspect(null)}
+            onToggleMute={() => toggleChatMute(inspect)}
+            onSaveNote={async (draft) => {
+              try {
+                const { note } = await saveNote(token, inspect, draft);
+                setNotes((prev) => {
+                  const next = { ...prev };
+                  if (note) next[inspect] = note;
+                  else delete next[inspect];
+                  return next;
+                });
+              } catch (err) {
+                setInspectError(err.message);
+              }
+            }}
+            onKick={() =>
+              send('table:kick', { userId: inspect }, { onDone: () => setInspect(null) })
+            }
+          />
+        );
+      })()}
 
       {buySeat !== null && (
         <AmountModal

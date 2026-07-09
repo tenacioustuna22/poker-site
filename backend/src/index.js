@@ -13,6 +13,7 @@ import userRoutes from './routes/users.js';
 import tablesRouter from './routes/tables.js';
 import walletRoutes from './routes/wallet.js';
 import subscriptionRoutes from './routes/subscription.js';
+import notesRoutes from './routes/notes.js';
 import { pool } from './db/pool.js';
 import { TableManager } from './game/tableManager.js';
 import { attachTableSockets } from './sockets/tables.js';
@@ -71,6 +72,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/tables', tablesRouter(manager));
 app.use('/api/wallet', walletRoutes);
 app.use('/api/subscription', subscriptionRoutes);
+app.use('/api/notes', notesRoutes);
 
 // In production one process serves the built frontend too.
 if (PROD) {

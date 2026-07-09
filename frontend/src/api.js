@@ -19,8 +19,8 @@ async function request(path, { method = 'GET', body, token } = {}) {
 export const register = (username, password) =>
   request('/api/auth/register', { method: 'POST', body: { username, password } });
 
-export const login = (username, password) =>
-  request('/api/auth/login', { method: 'POST', body: { username, password } });
+export const login = (username, password, code) =>
+  request('/api/auth/login', { method: 'POST', body: { username, password, code } });
 
 export const getMe = (token) => request('/api/users/me', { token });
 
@@ -62,6 +62,19 @@ export const changePassword = (token, currentPassword, newPassword) =>
 
 export const logoutAll = (token) =>
   request('/api/auth/logout-all', { method: 'POST', body: {}, token });
+
+export const setup2fa = (token) => request('/api/auth/2fa/setup', { method: 'POST', body: {}, token });
+
+export const enable2fa = (token, code) =>
+  request('/api/auth/2fa/enable', { method: 'POST', body: { code }, token });
+
+export const disable2fa = (token, code) =>
+  request('/api/auth/2fa/disable', { method: 'POST', body: { code }, token });
+
+export const getNotes = (token) => request('/api/notes', { token });
+
+export const saveNote = (token, subjectId, note) =>
+  request(`/api/notes/${subjectId}`, { method: 'PUT', body: { note }, token });
 
 export const deposit = (token, amount) =>
   request('/api/users/deposit', { method: 'POST', body: { amount }, token });

@@ -570,6 +570,20 @@
   color: #2e7d5b;
   margin: 0;
 }
+.twofa {
+  border-top: 1px dashed #e4dac4;
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.twofa__state {
+  font-size: 0.82rem;
+  color: var(--ink-dim);
+  margin: 0;
+}
+.twofa__state b { color: var(--ink); }
 
 /* ---------- Hand history ---------- */
 .modal__card--wide { max-width: 30rem; }

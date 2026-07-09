@@ -8,7 +8,11 @@ import {
   resetPassword,
   changePassword,
   revokeAllSessions,
+  setupTotp,
+  enableTotp,
+  disableTotp,
 } from '../services/auth.js';
+import { verifyTotp } from '../services/totp.js';
 
 const router = Router();
 
@@ -47,13 +51,14 @@ router.post('/register', async (req, res) => {
 });
 
 router.post('/login', async (req, res) => {
-  const { username, password } = req.body ?? {};
+  const { username, password, code } = req.body ?? {};
   if (!username || !password) {
     return res.status(400).json({ error: 'Username and password are required' });
   }
 
   const { rows } = await query(
-    `SELECT id, username, password_hash, token_balance, token_version FROM users WHERE username = $1`,
+    `SELECT id, username, password_hash, token_balance, token_version, totp_enabled, totp_secret
+     FROM users WHERE username = $1`,
     [username]
   );
   const user = rows[0];
@@ -62,10 +67,43 @@ router.post('/login', async (req, res) => {
     return res.status(401).json({ error: 'Invalid username or password' });
   }
 
+  if (user.totp_enabled) {
+    if (!code) return res.json({ requires2fa: true });
+    if (!verifyTotp(user.totp_secret, code)) {
+      return res.status(401).json({ error: 'That code didn’t match — check your authenticator app' });
+    }
+  }
+
   return res.json({
     token: signToken(user),
     user: { id: user.id, username: user.username, token_balance: user.token_balance },
   });
+});
+
+router.post('/2fa/setup', requireAuth, async (req, res) => {
+  try {
+    return res.json(await setupTotp(req.userId));
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/2fa/enable', requireAuth, async (req, res) => {
+  try {
+    await enableTotp(req.userId, req.body?.code);
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/2fa/disable', requireAuth, async (req, res) => {
+  try {
+    await disableTotp(req.userId, req.body?.code);
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
 });
 
 router.post('/forgot', async (req, res) => {

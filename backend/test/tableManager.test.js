@@ -218,3 +218,27 @@ test('time bank grants extra chunks before the auto-act', async () => {
   await until(() => !table.handRunning() || table.hand.currentActorId() !== actor, 3000);
   m.stop();
 });
+
+test('only the table creator can kick, and the kicked player is cashed out', async () => {
+  const m = new TableManager({ nextHandDelayMs: 60000, actionTimeoutMs: 5000, disconnectedTimeoutMs: 5000 });
+  await m.init();
+  managers.push(m);
+  const t = await m.createTable({ name: 'Kick Test', smallBlind: 10, createdBy: alice });
+
+  await m.sit(t.id, alice, 'alice', 0, 1000);
+  await m.sit(t.id, bob, 'bob', 1, 1000);
+  const bobBefore = await getBalance(pool, bob);
+
+  await assert.rejects(m.kick(t.id, bob, alice), /Only the table creator/);
+  await assert.rejects(m.kick(t.id, alice, alice), /Leave table/);
+
+  const res = await m.kick(t.id, alice, bob);
+  assert.equal(res.pending, false);
+  assert.equal(await getSeat(pool, t.id, bob), null);
+  assert.equal(
+    Number(await getBalance(pool, bob)),
+    Number(bobBefore) + 10,
+    'buy-in returned in full'
+  );
+  m.stop();
+});

@@ -338,6 +338,40 @@
 
 .seat__dealer { display: none; }
 
+.seat__bubble--click { cursor: pointer; }
+.seat__bubble--click:hover { border-color: rgba(216, 178, 78, 0.6); }
+.seat__bubble--click:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+.seat__notedot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brass-bright);
+  box-shadow: 0 0 0 2px rgba(9, 14, 11, 0.9);
+}
+
+.player__note {
+  resize: vertical;
+  min-height: 4.2rem;
+  font-family: var(--font-body);
+}
+.player__tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  border-top: 1px dashed #e4dac4;
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+}
+.player__tools .chip-btn:only-child { grid-column: 1 / -1; }
+.player__kick {
+  color: #9b3b2f;
+  border-color: rgba(197, 107, 92, 0.5);
+}
+.player__kick:hover { border-color: #9b3b2f; }
+
 .seat__cards {
   display: flex;
   gap: 2px;

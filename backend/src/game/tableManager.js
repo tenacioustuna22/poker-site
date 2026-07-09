@@ -194,6 +194,7 @@ export class TableManager {
       ...table.state(viewerId),
       isPrivate: meta?.isPrivate ?? false,
       inviteCode: meta?.isPrivate ? meta.inviteCode : null,
+      isHost: meta?.createdBy != null && meta.createdBy === viewerId,
       acting:
         clock && table.hand?.phase === 'acting'
           ? { deadline: clock.deadline, total: clock.total, timeBank: clock.timeBank ?? false }
@@ -265,6 +266,17 @@ export class TableManager {
       await this.#postProcess(table);
       return { pending: false, chips: result.chips, balance };
     });
+  }
+
+  // Standing a player up is the creator's call on their own table; the
+  // chips travel through the same settle-or-cash-out path as a leave.
+  async kick(tableId, byUserId, targetUserId) {
+    const meta = this.meta.get(tableId);
+    if (!meta?.createdBy || meta.createdBy !== byUserId) {
+      throw new Error('Only the table creator can remove players');
+    }
+    if (byUserId === targetUserId) throw new Error('Use “Leave table” instead');
+    return this.leave(tableId, targetUserId);
   }
 
   act(tableId, userId, action) {

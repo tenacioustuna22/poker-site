@@ -80,3 +80,57 @@ test('change password requires the current one and revokes other sessions', asyn
   await auth.assertTokenCurrent(auth.decodeToken(freshJwt));
   await assert.rejects(auth.assertTokenCurrent(auth.decodeToken(oldToken)), /Session revoked/);
 });
+
+test('hotp matches the RFC 4226 test vectors', async () => {
+  const { hotp } = await import('../src/services/totp.js');
+  const key = Buffer.from('12345678901234567890');
+  assert.equal(hotp(key, 0), '755224');
+  assert.equal(hotp(key, 1), '287082');
+  assert.equal(hotp(key, 5), '254676');
+  assert.equal(hotp(key, 9), '520489');
+});
+
+test('totp verify accepts neighbouring windows and rejects junk', async () => {
+  const { generateSecret, totp, verifyTotp } = await import('../src/services/totp.js');
+  const secret = generateSecret();
+  const now = Date.now();
+  assert.equal(verifyTotp(secret, totp(secret, now), now), true);
+  assert.equal(verifyTotp(secret, totp(secret, now - 30000), now), true, 'previous window');
+  assert.equal(verifyTotp(secret, totp(secret, now + 90000), now), false, 'too far ahead');
+  assert.equal(verifyTotp(secret, '12345', now), false, 'wrong shape');
+  assert.equal(verifyTotp(secret, 'abcdef', now), false);
+});
+
+test('2fa lifecycle: setup, enable with a real code, disable needs a code', async () => {
+  const { totp } = await import('../src/services/totp.js');
+  const u = await createUser(pool, 'totp_user', '0.00');
+
+  const { secret, otpauth } = await auth.setupTotp(u);
+  assert.match(otpauth, /^otpauth:\/\/totp\//);
+  await assert.rejects(auth.enableTotp(u, '000000'), /didn.t match/);
+
+  await auth.enableTotp(u, totp(secret));
+  await assert.rejects(auth.setupTotp(u), /already enabled/);
+
+  await assert.rejects(auth.disableTotp(u, '000000'), /didn.t match/);
+  await auth.disableTotp(u, totp(secret));
+  const { rows } = await pool.query(`SELECT totp_secret, totp_enabled FROM users WHERE id = $1`, [u]);
+  assert.equal(rows[0].totp_enabled, false);
+  assert.equal(rows[0].totp_secret, null);
+});
+
+test('player notes: save, overwrite, and clear', async () => {
+  const notes = await import('../src/services/notes.js');
+  const owner = await createUser(pool, 'note_owner', '0.00');
+  const subject = await createUser(pool, 'note_subject', '0.00');
+
+  await notes.saveNote(owner, subject, '  bluffs rivers  ');
+  assert.deepEqual(await notes.getNotes(owner), { [subject]: 'bluffs rivers' });
+
+  await notes.saveNote(owner, subject, 'tight preflop');
+  assert.deepEqual(await notes.getNotes(owner), { [subject]: 'tight preflop' });
+  assert.deepEqual(await notes.getNotes(subject), {}, 'notes are private to their owner');
+
+  await notes.saveNote(owner, subject, '   ');
+  assert.deepEqual(await notes.getNotes(owner), {});
+});
