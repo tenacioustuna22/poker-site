@@ -41,6 +41,7 @@ export function attachTableSockets(io, manager) {
     for (const s of sockets) {
       s.emit('table:state', { ...manager.state(tableId, s.data.userId), watchers });
     }
+    return watchers;
   }
   manager.onChange = (tableId) => broadcast(tableId).catch((err) => console.error(err));
 
@@ -81,12 +82,17 @@ export function attachTableSockets(io, manager) {
       await socket.join(room(tableId));
       await manager.setPresence(tableId, userId, true);
       // Spectators don't trigger a presence broadcast, so push one so
-      // everyone's watcher count updates.
-      broadcast(tableId).catch(() => {});
-      return { state: manager.state(tableId, userId), chat: chatHistory.get(tableId) ?? [] };
+      // everyone's watcher count updates — and the ack state matches the
+      // broadcast shape.
+      const watchers = (await broadcast(tableId).catch(() => 0)) ?? 0;
+      return {
+        state: { ...manager.state(tableId, userId), watchers },
+        chat: chatHistory.get(tableId) ?? [],
+      };
     });
 
     handle('chat:send', async (tableId, { text }) => {
+      if (!socket.rooms.has(room(tableId))) throw new Error('Join the table first');
       const clean = String(text ?? '').trim().slice(0, 200);
       if (!clean) throw new Error('Say something first');
       const msg = { userId, username, text: clean, at: Date.now() };

@@ -210,6 +210,7 @@ export class TableManager {
     const table = this.#get(tableId);
     return this.#run(tableId, async () => {
       table.sit(seatIdx, { userId, nickname, chips });
+      this.timeBanks.delete(this.#bankKey(tableId, userId));
       let balance;
       try {
         balance = await store.buyIn({ tableId, seatIdx, userId, chips });

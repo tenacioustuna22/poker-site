@@ -7,7 +7,12 @@ const router = Router();
 
 const MAX_DEPOSIT = 10000;
 
+// Dev/test shortcut that mints tokens instantly — the simulated gateway at
+// /api/wallet is the real flow. Never available in production.
 router.post('/deposit', requireAuth, async (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ error: 'Not available' });
+  }
   const amount = Number(req.body?.amount);
   if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_DEPOSIT) {
     return res.status(400).json({ error: `Deposit must be between 0.01 and ${MAX_DEPOSIT} tokens` });

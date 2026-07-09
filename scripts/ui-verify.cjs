@@ -284,6 +284,12 @@ async function sit(page, name) {
   await waitFor(a, '.seat__bubble');
   await a.evaluate(() => document.querySelector('.seat__bubble').click());
   await waitFor(a, '.player__note');
+  await a.evaluate(() => {
+    const el = document.querySelector('.player__note');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(el, '');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   await a.type('.player__note', 'always min-raises');
   await clickByText(a, '.modal .chip-btn--brass', 'Save note');
   await sleep(400);
