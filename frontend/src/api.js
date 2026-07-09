@@ -16,8 +16,8 @@ async function request(path, { method = 'GET', body, token } = {}) {
   return data;
 }
 
-export const register = (username, password) =>
-  request('/api/auth/register', { method: 'POST', body: { username, password } });
+export const register = (username, password, invite) =>
+  request('/api/auth/register', { method: 'POST', body: { username, password, invite } });
 
 export const login = (username, password, code) =>
   request('/api/auth/login', { method: 'POST', body: { username, password, code } });
@@ -36,20 +36,18 @@ export const createTable = (token, body) =>
 export const findTableByCode = (token, code) =>
   request(`/api/tables/code/${encodeURIComponent(code)}`, { token });
 
-export const getWallet = (token) => request('/api/wallet', { token });
+export const getTransactions = (token) => request('/api/users/me/transactions', { token });
 
-export const getTransactions = (token) => request('/api/wallet/transactions', { token });
+export const getAdminOverview = (token) => request('/api/admin/overview', { token });
 
-export const requestDeposit = (token, amount) =>
-  request('/api/wallet/deposits', { method: 'POST', body: { amount }, token });
+export const adminSetMember = (token, playerId, member) =>
+  request(`/api/admin/players/${playerId}/member`, { method: 'POST', body: { member }, token });
 
-export const requestWithdrawal = (token, amount, address) =>
-  request('/api/wallet/withdrawals', { method: 'POST', body: { amount, address }, token });
+export const adminAdjust = (token, playerId, amount, note) =>
+  request(`/api/admin/players/${playerId}/adjust`, { method: 'POST', body: { amount, note }, token });
 
-export const getSubscription = (token) => request('/api/subscription', { token });
-
-export const subscriptionAction = (token, action, plan) =>
-  request(`/api/subscription/${action}`, { method: 'POST', body: plan ? { plan } : {}, token });
+export const adminCreateInvite = (token) =>
+  request('/api/admin/invites', { method: 'POST', body: {}, token });
 
 export const forgotPassword = (username) =>
   request('/api/auth/forgot', { method: 'POST', body: { username } });
@@ -75,6 +73,3 @@ export const getNotes = (token) => request('/api/notes', { token });
 
 export const saveNote = (token, subjectId, note) =>
   request(`/api/notes/${subjectId}`, { method: 'PUT', body: { note }, token });
-
-export const deposit = (token, amount) =>
-  request('/api/users/deposit', { method: 'POST', body: { amount }, token });

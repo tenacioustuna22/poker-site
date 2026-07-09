@@ -385,6 +385,12 @@
   justify-content: center;
   gap: 1rem;
 }
+.balance-card__note {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-dim);
+  margin: 0 0 0.8rem;
+}
 
 /* ---------- Transactions ---------- */
 .tx__row {

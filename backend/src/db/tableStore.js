@@ -135,16 +135,17 @@ export async function userStats(userId) {
   return rows[0];
 }
 
-export async function deposit({ userId, amount }) {
-  return withTransaction(async (client) => {
-    const { rows } = await client.query(
-      `UPDATE users SET token_balance = token_balance + $2 WHERE id = $1 RETURNING token_balance`,
-      [userId, amount]
-    );
-    if (!rows[0]) throw new Error('User not found');
-    await recordTransaction(client, userId, amount, 'deposit');
-    return rows[0].token_balance;
-  });
+export async function userTransactions(userId, limit = 50) {
+  const { rows } = await pool.query(
+    `SELECT tt.id, tt.amount, tt.type, tt.note, tt.created_at, t.name AS table_name
+     FROM token_transactions tt
+     LEFT JOIN tables t ON t.id = tt.table_id
+     WHERE tt.user_id = $1
+     ORDER BY tt.id DESC
+     LIMIT $2`,
+    [userId, limit]
+  );
+  return rows;
 }
 
 export async function userHands(userId, limit = 25) {

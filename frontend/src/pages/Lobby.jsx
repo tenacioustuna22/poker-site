@@ -5,11 +5,6 @@ import {
   getStats,
   createTable,
   findTableByCode,
-  getWallet,
-  requestDeposit,
-  requestWithdrawal,
-  getSubscription,
-  subscriptionAction,
   changePassword,
   logoutAll,
   getHands,
@@ -21,8 +16,6 @@ import {
 import { fmt } from '../money';
 import SeatMap from '../components/SeatMap.jsx';
 import './lobby.css';
-
-const QUICK_AMOUNTS = [25, 50, 100];
 
 const pct = (n, of) => (of > 0 ? `${Math.round((n / of) * 100)}%` : '—');
 
@@ -504,141 +497,11 @@ function ProfileModal({ token, user, onUser, onClose, onToken, onSignOut, onHist
   );
 }
 
-// The transfer is created by the click handler before this opens; the modal
-// only watches it confirm, so remounts can never double-charge.
-function DepositModal({ token, transfer, onBalance, onClose }) {
-  const [confirmed, setConfirmed] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    const poll = setInterval(async () => {
-      try {
-        const w = await getWallet(token);
-        const mine = w.transfers.find((t) => t.id === transfer.id);
-        if (mine?.status === 'confirmed' && alive) {
-          clearInterval(poll);
-          setConfirmed(true);
-          onBalance(w.balance);
-        }
-      } catch {
-        /* keep polling */
-      }
-    }, 1500);
-    return () => {
-      alive = false;
-      clearInterval(poll);
-    };
-  }, [token, transfer.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="Deposit tokens">
-      <div className="modal__card">
-        <h2 className="modal__title">Deposit {Number(transfer.amount).toFixed(2)} tokens</h2>
-        <p className="modal__note">
-          Send exactly {Number(transfer.amount).toFixed(2)} to this address. Tokens are credited
-          1:1 after the network confirms.
-        </p>
-        <p className="wallet__address" aria-label="Deposit address">{transfer.address}</p>
-        <p className={`wallet__status ${confirmed ? 'wallet__status--ok' : ''}`} role="status">
-          {confirmed ? 'Confirmed — tokens credited.' : 'Waiting for network confirmation…'}
-        </p>
-        <div className="modal__actions">
-          <span />
-          <button type="button" className="chip-btn chip-btn--brass" onClick={onClose}>
-            {confirmed ? 'Done' : 'Close'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function WithdrawModal({ token, balance, onBalance, onClose }) {
-  const [amount, setAmount] = useState('');
-  const [address, setAddress] = useState('');
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e) {
-    e.preventDefault();
-    setError('');
-    setBusy(true);
-    try {
-      await requestWithdrawal(token, Number(amount), address);
-      const w = await getWallet(token);
-      onBalance(w.balance);
-      setSent(true);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="Withdraw tokens">
-      <form className="modal__card" onSubmit={submit}>
-        <h2 className="modal__title">Withdraw tokens</h2>
-        {sent ? (
-          <p className="wallet__status wallet__status--ok" role="status">
-            Sent. The transfer confirms on the network shortly.
-          </p>
-        ) : (
-          <>
-            <p className="modal__note">
-              You have {Number(balance).toFixed(2)} tokens. Withdrawals convert 1:1.
-            </p>
-            <label className="field create__field">
-              <span className="field__label">Amount</span>
-              <input
-                className="field__input"
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                required
-              />
-            </label>
-            <label className="field create__field">
-              <span className="field__label">Send to address</span>
-              <input
-                className="field__input"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="Your wallet address"
-                required
-              />
-            </label>
-            {error && <p className="error" role="alert">{error}</p>}
-          </>
-        )}
-        <div className="modal__actions">
-          <button type="button" className="chip-btn" onClick={onClose} disabled={busy}>
-            {sent ? 'Done' : 'Cancel'}
-          </button>
-          {!sent && (
-            <button
-              className="chip-btn chip-btn--brass"
-              type="submit"
-              disabled={busy || !(Number(amount) > 0)}
-            >
-              {busy ? 'Sending…' : 'Withdraw'}
-            </button>
-          )}
-        </div>
-      </form>
-    </div>
-  );
-}
-
 const TX_LABELS = {
-  deposit: 'Deposit',
-  withdrawal: 'Withdrawal',
+  admin: 'Adjustment',
   buy_in: 'Buy-in',
   cash_out: 'Cash-out',
   top_up: 'Top-up',
-  subscription: 'Membership',
 };
 
 function TransactionsModal({ token, onClose }) {
@@ -658,13 +521,14 @@ function TransactionsModal({ token, onClose }) {
         <h2 className="profile__name">Transaction history</h2>
         {error && <p className="error" role="alert">{error}</p>}
         {!rows && !error && <p className="profile__wait">Adding it up…</p>}
-        {rows?.length === 0 && <p className="profile__wait">Nothing yet — make a deposit to get started.</p>}
+        {rows?.length === 0 && <p className="profile__wait">Nothing yet — the host sets you up with tokens.</p>}
         <div className="hist">
           {rows?.map((t) => (
             <div className="tx__row" key={t.id}>
               <span className="tx__what">
                 {TX_LABELS[t.type] ?? t.type}
                 {t.table_name && <i className="tx__table"> · {t.table_name}</i>}
+                {t.note && <i className="tx__table"> · {t.note}</i>}
               </span>
               <span className="hist__when">
                 {new Date(t.created_at).toLocaleString('en-US', {
@@ -685,227 +549,24 @@ function TransactionsModal({ token, onClose }) {
   );
 }
 
-function WalletCard({ token, balance, onBalance }) {
-  const [custom, setCustom] = useState('');
-  const [modal, setModal] = useState(null);
-  const [error, setError] = useState('');
-
-  async function startDeposit(amount) {
-    setError('');
-    try {
-      const { transfer } = await requestDeposit(token, amount);
-      setModal({ type: 'deposit', transfer });
-      setCustom('');
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
+function BalanceCard({ token, user }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   return (
     <div className="rail-card">
       <p className="rail-card__label">Token balance</p>
       <p className="rail-card__amount">
-        {Number(balance).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+        {Number(user.token_balance).toLocaleString('en-US', { minimumFractionDigits: 2 })}
         <span className="rail-card__unit">tokens</span>
       </p>
-      <div className="rail-card__quick">
-        {QUICK_AMOUNTS.map((a) => (
-          <button key={a} type="button" className="chip-btn" onClick={() => startDeposit(a)}>
-            +{a}
-          </button>
-        ))}
-      </div>
-      <form
-        className="rail-card__custom"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (Number(custom) > 0) startDeposit(Number(custom));
-        }}
-      >
-        <input
-          className="rail-card__input"
-          inputMode="decimal"
-          placeholder="Other amount"
-          value={custom}
-          onChange={(e) => setCustom(e.target.value)}
-          aria-label="Deposit amount"
-        />
-        <button className="chip-btn chip-btn--brass" type="submit" disabled={!(Number(custom) > 0)}>
-          Deposit
-        </button>
-      </form>
-      <div className="wallet__links">
-        <button type="button" className="wallet__withdraw" onClick={() => setModal({ type: 'withdraw' })}>
-          Withdraw tokens
-        </button>
-        <button type="button" className="wallet__withdraw" onClick={() => setModal({ type: 'history' })}>
-          History
-        </button>
-      </div>
-      {error && <p className="rail-card__error" role="alert">{error}</p>}
-
-      {modal?.type === 'deposit' && (
-        <DepositModal
-          token={token}
-          transfer={modal.transfer}
-          onBalance={onBalance}
-          onClose={() => setModal(null)}
-        />
-      )}
-      {modal?.type === 'withdraw' && (
-        <WithdrawModal
-          token={token}
-          balance={balance}
-          onBalance={onBalance}
-          onClose={() => setModal(null)}
-        />
-      )}
-      {modal?.type === 'history' && <TransactionsModal token={token} onClose={() => setModal(null)} />}
-    </div>
-  );
-}
-
-const shortDate = (iso) =>
-  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
-function MembershipCard({ token }) {
-  const [sub, setSub] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    getSubscription(token)
-      .then(({ subscription }) => setSub(subscription))
-      .catch((err) => setError(err.message));
-  }, [token]);
-
-  async function doAction(action, plan) {
-    setError('');
-    setBusy(true);
-    try {
-      const { subscription } = await subscriptionAction(token, action, plan);
-      setSub(subscription);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!sub && !error) return null;
-
-  if (sub?.trialAvailable) {
-    return (
-      <div className="member">
-        <p className="code-form__label">Membership · zero rake</p>
-        <p className="member__line">Your first month is free</p>
-        <p className="member__detail">
-          Accept the free month to take a seat. After it ends you’ll be auto-enrolled at{' '}
-          {sub.prices.monthly}/mo from your token balance unless you cancel — cancel during the
-          free month and it ends immediately.
-        </p>
-        {error && <p className="code-form__error" role="alert">{error}</p>}
-        <div className="member__actions">
-          <button
-            type="button"
-            className="create-btn member__start"
-            disabled={busy}
-            onClick={() => doAction('trial')}
-          >
-            Start my free month
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  let line = 'Membership ended';
-  let detail = 'Renew to take a seat at any table.';
-  if (sub?.active) {
-    if (sub.inGrace) {
-      line = `Renewal due · access ends ${shortDate(sub.graceUntil)}`;
-      detail = 'Your balance couldn’t cover the renewal. Add tokens and it renews on its own.';
-    } else if (sub.inTrial) {
-      line = `Free month · ends ${shortDate(sub.periodEnd)}`;
-      detail = sub.autoRenew
-        ? `Then ${sub.prices.monthly}/mo from your balance. Cancel now and it ends today.`
-        : 'Canceling — ends today.';
-    } else if (sub.autoRenew) {
-      line = `${sub.plan === 'yearly' ? 'Yearly' : 'Monthly'} · renews ${shortDate(sub.periodEnd)}`;
-      detail = `${sub.plan === 'yearly' ? sub.prices.yearly + '/yr' : sub.prices.monthly + '/mo'} from your balance.${
-        sub.plan === 'monthly' ? ' Switching to yearly credits your unused month.' : ''
-      }`;
-    } else {
-      line = `Ends ${shortDate(sub.periodEnd)}`;
-      detail = 'Auto-renew is off.';
-    }
-  }
-
-  return (
-    <div className="member">
-      <p className="code-form__label">Membership · zero rake</p>
-      <p className="member__line">{line}</p>
-      <p className="member__detail">{detail}</p>
-      {error && <p className="code-form__error" role="alert">{error}</p>}
-      <div className="member__actions">
-        {sub?.active && sub.inGrace && (
-          <button
-            type="button"
-            className="lob__signout"
-            disabled={busy}
-            onClick={() => doAction('purchase', sub.plan ?? 'monthly')}
-          >
-            Renew now
-          </button>
-        )}
-        {sub?.active && sub.autoRenew && (
-          <>
-            {sub.plan === 'monthly' && (
-              <button
-                type="button"
-                className="lob__signout"
-                disabled={busy}
-                onClick={() => doAction('purchase', 'yearly')}
-              >
-                Go yearly · {sub.prices.yearly}
-              </button>
-            )}
-            <button
-              type="button"
-              className="member__cancel"
-              disabled={busy}
-              onClick={() => doAction('cancel')}
-            >
-              Cancel
-            </button>
-          </>
-        )}
-        {sub?.active && !sub.autoRenew && (
-          <button type="button" className="lob__signout" disabled={busy} onClick={() => doAction('resume')}>
-            Resume auto-renew
-          </button>
-        )}
-        {sub && !sub.active && (
-          <>
-            <button
-              type="button"
-              className="lob__signout"
-              disabled={busy}
-              onClick={() => doAction('purchase', 'monthly')}
-            >
-              Renew · {sub.prices.monthly}/mo
-            </button>
-            <button
-              type="button"
-              className="lob__signout"
-              disabled={busy}
-              onClick={() => doAction('purchase', 'yearly')}
-            >
-              Yearly · {sub.prices.yearly}
-            </button>
-          </>
-        )}
-      </div>
+      <p className="balance-card__note">
+        {user.is_member
+          ? 'Set by the host. Win it at the table, keep every chip.'
+          : 'Ask the host to switch on your membership to take a seat.'}
+      </p>
+      <button type="button" className="wallet__withdraw" onClick={() => setHistoryOpen(true)}>
+        Transaction history
+      </button>
+      {historyOpen && <TransactionsModal token={token} onClose={() => setHistoryOpen(false)} />}
     </div>
   );
 }
@@ -939,6 +600,9 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
           <span className="brand__name">No Rake Club</span>
         </div>
         <div className="lob__bar-right">
+          {user.is_admin && (
+            <Link className="lob__signout" to="/admin">Admin</Link>
+          )}
           <button
             className="lob__user"
             type="button"
@@ -994,16 +658,11 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
         </main>
 
         <aside className="lob__rail">
-          <WalletCard
-            token={token}
-            balance={user.token_balance}
-            onBalance={(b) => onUser({ ...user, token_balance: b })}
-          />
-          <MembershipCard token={token} />
+          <BalanceCard token={token} user={user} />
           <JoinByCode token={token} />
           <div className="rail-note">
             <p className="rail-note__big">$0.00</p>
-            <p className="rail-note__small">raked from your pots, this month and every month</p>
+            <p className="rail-note__small">raked from your pots — the house takes nothing</p>
           </div>
         </aside>
       </div>

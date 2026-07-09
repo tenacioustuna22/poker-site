@@ -1,8 +1,8 @@
 # No Rake Club ♠
 
-A full-stack Texas Hold 'Em site with a twist: **the house takes nothing**. Instead of raking
-every pot, players pay a flat membership — whatever you win at the table is yours to the last
-chip.
+A full-stack Texas Hold 'Em site for a private club of friends: **the house takes nothing**,
+no pot is ever raked, and the whole token supply is controlled by one host. Invite-only,
+admin-run, real stakes settled between friends outside the app.
 
 ![The table mid-hand](docs/images/table.png)
 
@@ -22,10 +22,10 @@ chip.
 - Tokens (account balance) ↔ chips (in play) at 1:1, all movements in an append-only ledger
 - Buy-ins, cash-outs, and every completed hand settle in atomic transactions; the database only
   ever holds hand-boundary state, so **a crash voids the in-flight hand and nobody loses a cent**
-- Memberships: explicit opt-in free month, then $9.99/mo or $100/yr charged from the balance,
-  with proration on upgrades and a 3-day grace window on failed renewals
-- Simulated crypto gateway for deposits/withdrawals (mock addresses, delayed confirmation),
-  shaped so a real provider can slot in behind one module
+- **The host is the only mint**: an admin page manages the whole economy — grant or remove
+  tokens (with an optional note that lands in the player's receipt history), flip memberships
+  on and off, mint single-use invite codes, and watch total supply reconcile against the ledger
+- Registration is invite-only; the first account created on an empty database becomes the host
 
 **Accounts & stats**
 - Sessions with server-side revocation, password reset/change, optional TOTP two-factor
@@ -100,5 +100,6 @@ docs/                  PRD, screenshots
 
 ## Status
 
-A localhost project: the crypto gateway is simulated, and nothing here constitutes a
-real-money gambling service — running one requires licensing that this project does not have.
+Built for a private circle of friends: the app itself never touches payments — tokens are
+IOUs the host grants and the ledger tracks, settled between friends outside the software.
+It is not, and is not licensed to be, a public real-money gambling service.

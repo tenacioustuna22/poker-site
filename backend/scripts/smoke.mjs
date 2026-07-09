@@ -76,10 +76,23 @@ async function dbRow(sql, params) {
 
 async function cleanup() {
   await pool.query(
+    `DELETE FROM hand_players WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'smoke_%')`
+  );
+  await pool.query(
+    `DELETE FROM player_notes
+     WHERE owner_id IN (SELECT id FROM users WHERE username LIKE 'smoke_%')
+        OR subject_id IN (SELECT id FROM users WHERE username LIKE 'smoke_%')`
+  );
+  await pool.query(
     `DELETE FROM token_transactions WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'smoke_%')`
   );
   await pool.query(
     `DELETE FROM table_seats WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'smoke_%')`
+  );
+  await pool.query(
+    `DELETE FROM invite_codes
+     WHERE used_by IN (SELECT id FROM users WHERE username LIKE 'smoke_%')
+        OR created_by IN (SELECT id FROM users WHERE username LIKE 'smoke_%')`
   );
   await pool.query(`DELETE FROM users WHERE username LIKE 'smoke_%'`);
 }
@@ -89,13 +102,24 @@ const suffix = Date.now() % 100000;
 await startServer();
 console.log('server up');
 
-const a = await api('/auth/register', { username: `smoke_a_${suffix}`, password: 'password1' });
-const b = await api('/auth/register', { username: `smoke_b_${suffix}`, password: 'password1' });
-await api('/users/deposit', { amount: 50 }, a.token);
-await api('/users/deposit', { amount: 50 }, b.token);
-// Membership is opt-in: accept the free month so both users can sit.
-await api('/subscription/trial', {}, a.token);
-await api('/subscription/trial', {}, b.token);
+// Admin-controlled economy: bootstrap an admin via the dev route, then run
+// invites, membership, and funding through the real admin API.
+const inviteA = (await api('/dev/invite', {})).code;
+const a = await api('/auth/register', {
+  username: `smoke_a_${suffix}`,
+  password: 'password1',
+  invite: inviteA,
+});
+await api('/dev/promote', { username: `smoke_a_${suffix}` });
+const inviteB = (await api('/admin/invites', {}, a.token)).code;
+const b = await api('/auth/register', {
+  username: `smoke_b_${suffix}`,
+  password: 'password1',
+  invite: inviteB,
+});
+await api(`/admin/players/${a.user.id}/adjust`, { amount: 50, note: 'smoke stake' }, a.token);
+await api(`/admin/players/${b.user.id}/adjust`, { amount: 50, note: 'smoke stake' }, a.token);
+await api(`/admin/players/${b.user.id}/member`, { member: true }, a.token);
 
 const { tables } = await api('/tables', null, a.token);
 console.log('lobby:', tables.map((t) => `${t.id}:${t.name} ${t.players}p`).join(', '));

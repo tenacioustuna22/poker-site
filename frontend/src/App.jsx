@@ -5,6 +5,7 @@ import Landing from './pages/Landing.jsx';
 import Lobby from './pages/Lobby.jsx';
 import TablePage from './pages/TablePage.jsx';
 import ResetPage from './pages/ResetPage.jsx';
+import AdminPage from './pages/AdminPage.jsx';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('token'));
@@ -67,6 +68,12 @@ export default function App() {
           ) : (
             <Navigate to="/" replace />
           )
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          token && user ? <AdminPage token={token} user={user} /> : <Navigate to="/" replace />
         }
       />
       <Route

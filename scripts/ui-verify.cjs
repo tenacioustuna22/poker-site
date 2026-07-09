@@ -5,31 +5,22 @@ const API = 'http://localhost:4000';
 const APP = 'http://localhost:5173';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function registerAndFund(username) {
-  let res = await fetch(`${API}/api/auth/register`, {
+const post = (path, body, token) =>
+  fetch(`${API}/api${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username, password: 'password1' }),
-  });
-  if (res.status === 409) {
-    res = await fetch(`${API}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username, password: 'password1' }),
-    });
-  }
-  const { token } = await res.json();
-  await fetch(`${API}/api/users/deposit`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify({ amount: 100 }),
-  });
-  // Opt in to the free month (400 when already used — fine).
-  await fetch(`${API}/api/subscription/trial`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}` },
-  });
-  return token;
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  }).then((r) => r.json());
+
+// Known dev users sign in; brand-new ones register with a dev-minted invite.
+async function ensureUser(username) {
+  const login = await post('/auth/login', { username, password: 'password1' });
+  if (login.token) return login;
+  const { code } = await post('/dev/invite', {});
+  return post('/auth/register', { username, password: 'password1', invite: code });
 }
 
 // Each player gets an isolated context: tabs in one profile share
@@ -81,8 +72,16 @@ async function sit(page, name) {
 }
 
 (async () => {
-  const tokenA = await registerAndFund('ui_alice');
-  const tokenB = await registerAndFund('ui_bob');
+  const authA = await ensureUser('ui_alice');
+  const authB = await ensureUser('ui_bob');
+  const tokenA = authA.token;
+  const tokenB = authB.token;
+  // Alice hosts: promoted via the dev route, then everything money-side runs
+  // through the real admin API.
+  await post('/dev/promote', { username: 'ui_alice' });
+  await post(`/admin/players/${authA.user.id}/adjust`, { amount: 100, note: 'e2e stake' }, tokenA);
+  await post(`/admin/players/${authB.user.id}/adjust`, { amount: 100, note: 'e2e stake' }, tokenA);
+  await post(`/admin/players/${authB.user.id}/member`, { member: true }, tokenA);
 
   const browser = await puppeteer.launch({ protocolTimeout: 20000 });
   const a = await openAs(await browser.createBrowserContext(), tokenA, 'A');
@@ -176,74 +175,75 @@ async function sit(page, name) {
   await a.screenshot({ path: 'screenshots/hand-history.png' });
   await a.evaluate(() => document.querySelector('.profile__close').click());
 
-  // Wallet: a +25 deposit goes pending with a mock address, then confirms
-  // and credits the balance. Membership card should show the free month.
-  await waitFor(a, '.member__line');
-  const memberLine = await a.evaluate(() => document.querySelector('.member__line').textContent);
-  console.log(
-    memberLine.startsWith('Free month')
-      ? `PASS: membership card shows "${memberLine}"`
-      : `FAIL: unexpected membership line "${memberLine}"`
-  );
-  const balanceBefore = await a.evaluate(() =>
-    parseFloat(document.querySelector('.rail-card__amount').textContent.replace(/,/g, ''))
-  );
-  await clickByText(a, '.rail-card__quick .chip-btn', '+25');
-  await waitFor(a, '.wallet__address');
-  await a.screenshot({ path: 'screenshots/deposit-modal.png' });
-  console.log('saved deposit-modal.png (pending transfer)');
-  await waitFor(a, '.wallet__status--ok', 15000);
-  const balanceAfter = await a.evaluate(() =>
-    parseFloat(document.querySelector('.rail-card__amount').textContent.replace(/,/g, ''))
-  );
-  console.log(
-    Math.abs(balanceAfter - balanceBefore - 25) < 0.001
-      ? 'PASS: deposit confirmed and credited 25.00'
-      : `FAIL: balance went ${balanceBefore} -> ${balanceAfter}`
-  );
-  await clickByText(a, '.modal .chip-btn--brass', 'Done');
+  // Host tools: the admin page lists players, mints an invite, and funds a
+  // brand-new player who registers through the UI with that invite.
+  await a.goto(`${APP}/admin`, { waitUntil: 'networkidle0' });
+  await waitFor(a, '.admin__grid');
+  console.log('PASS: admin page lists players');
+  await a.evaluate(() => document.querySelector('.admin__newInvite').click());
+  await waitFor(a, '.admin__freshCode b');
+  const uiInvite = await a.evaluate(() => document.querySelector('.admin__freshCode b').textContent);
+  await a.screenshot({ path: 'screenshots/admin.png' });
+  console.log(`saved admin.png (fresh invite ${uiInvite})`);
 
-  // Receipts: the ledger modal lists the deposit that just confirmed
-  await clickByText(a, '.wallet__links .wallet__withdraw', 'History');
-  await waitFor(a, '.tx__row');
-  const firstTx = await a.evaluate(() => document.querySelector('.tx__row').textContent);
+  const freshName = `ui_inv_${Date.now() % 100000}`;
+  const c = await (await browser.createBrowserContext()).newPage();
+  await c.setViewport({ width: 1280, height: 800 });
+  await c.bringToFront();
+  await c.goto(APP, { waitUntil: 'networkidle0' });
+  await clickByText(c, '.seg__btn', 'Create account');
+  await c.type('input[autocomplete="username"]', freshName);
+  await c.type('input[autocomplete="new-password"]', 'password-fresh');
+  await c.type('input[placeholder="From the host"]', uiInvite);
+  await c.evaluate(() => [...document.querySelectorAll('.submit')].find((x) => x.textContent.includes('Create account')).click());
+  await waitFor(c, '.room-row', 8000);
+  const gateNote = await c.evaluate(() => document.querySelector('.balance-card__note').textContent);
   console.log(
-    firstTx.includes('Deposit') && firstTx.includes('+25.00')
-      ? 'PASS: transaction history shows the confirmed deposit'
+    gateNote.includes('Ask the host')
+      ? 'PASS: invite-gated signup landed in the lobby, awaiting membership'
+      : `FAIL: fresh lobby note reads "${gateNote}"`
+  );
+
+  // The host flips their membership on and stakes them 25.
+  await a.reload({ waitUntil: 'networkidle0' });
+  await waitFor(a, '.admin__grid');
+  await a.evaluate((name) => {
+    const row = [...document.querySelectorAll('.admin__grid')].find((r) => r.textContent.includes(name));
+    row.querySelector('.admin__member').click();
+  }, freshName);
+  await sleep(500);
+  await a.evaluate((name) => {
+    const row = [...document.querySelectorAll('.admin__grid')].find((r) => r.textContent.includes(name));
+    [...row.querySelectorAll('button')].find((x) => x.textContent === 'Adjust').click();
+  }, freshName);
+  await waitFor(a, '.admin__adjustActions');
+  await a.type('input[placeholder="0.00"]', '25');
+  await a.type('input[placeholder="paid me $20 cash"]', 'welcome stake');
+  await clickByText(a, '.admin__adjustActions .chip-btn--brass', 'Give');
+  await sleep(600);
+
+  await c.reload({ waitUntil: 'networkidle0' });
+  await waitFor(c, '.rail-card__amount');
+  const freshBalance = await c.evaluate(() => document.querySelector('.rail-card__amount').textContent);
+  console.log(
+    freshBalance.includes('25.00')
+      ? 'PASS: host grant landed — fresh player holds 25.00'
+      : `FAIL: fresh balance shows "${freshBalance}"`
+  );
+  await c.evaluate(() => document.querySelector('.wallet__withdraw').click());
+  await waitFor(c, '.tx__row');
+  const firstTx = await c.evaluate(() => document.querySelector('.tx__row').textContent);
+  console.log(
+    firstTx.includes('Adjustment') && firstTx.includes('welcome stake') && firstTx.includes('+25.00')
+      ? 'PASS: ledger shows the host adjustment with its note'
       : `FAIL: first transaction row is "${firstTx}"`
   );
-  await a.screenshot({ path: 'screenshots/transactions.png' });
-  await a.evaluate(() => document.querySelector('.profile__close').click());
-
-  // A brand-new account must explicitly accept the free month before sitting.
-  const resC = await fetch(`${API}/api/auth/register`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: `ui_fresh_${Date.now() % 100000}`, password: 'password1' }),
-  });
-  const { token: tokenC } = await resC.json();
-  const c = await openAs(await browser.createBrowserContext(), tokenC, 'C');
-  await c.bringToFront();
-  await c.goto(`${APP}/lobby`, { waitUntil: 'networkidle0' });
-  await waitFor(c, '.member__line');
-  const offerLine = await c.evaluate(() => document.querySelector('.member__line').textContent);
-  console.log(
-    offerLine.includes('first month is free')
-      ? 'PASS: fresh account sees the trial offer, not an active membership'
-      : `FAIL: fresh account sees "${offerLine}"`
-  );
-  await c.screenshot({ path: 'screenshots/membership-offer.png' });
-  await clickByText(c, '.member__start', 'Start my free month');
-  await sleep(600);
-  const acceptedLine = await c.evaluate(() => document.querySelector('.member__line').textContent);
-  console.log(
-    acceptedLine.startsWith('Free month')
-      ? `PASS: trial starts only after acceptance — "${acceptedLine}"`
-      : `FAIL: after accepting, card shows "${acceptedLine}"`
-  );
+  await c.screenshot({ path: 'screenshots/transactions.png' });
   await c.close();
 
   // Create a private game, capture its invite code, and have B join by code.
+  await a.goto(`${APP}/lobby`, { waitUntil: 'networkidle0' });
+  await waitFor(a, '.create-btn');
   await a.evaluate(() => document.querySelector('.create-btn').click());
   await waitFor(a, '.modal__card');
   await clickByText(a, '.modal .seg__btn', 'Private');

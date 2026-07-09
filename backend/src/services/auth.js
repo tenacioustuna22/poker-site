@@ -7,6 +7,67 @@ import { generateSecret, verifyTotp, otpauthUrl } from './totp.js';
 
 const RESET_TTL_MS = 30 * 60 * 1000;
 const hashToken = (t) => createHash('sha256').update(t).digest('hex');
+const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
+
+// Friends-only: registration consumes a single-use invite from the host.
+// The first account on an empty database becomes the admin (and a member).
+export async function registerUser(username, password, inviteCode) {
+  if (!USERNAME_RE.test(username ?? '')) {
+    throw new Error('Username must be 3-32 characters: letters, numbers, underscore');
+  }
+  if (typeof password !== 'string' || password.length < 8) {
+    throw new Error('Password must be at least 8 characters');
+  }
+  const passwordHash = await bcrypt.hash(password, 12);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: count } = await client.query(`SELECT count(*)::int AS n FROM users`);
+    const first = count[0].n === 0;
+    let claimedCode = null;
+    if (!first) {
+      const code = String(inviteCode ?? '').trim().toUpperCase();
+      if (!code) throw new Error('An invite code from the host is required');
+      const claim = await client.query(
+        `UPDATE invite_codes SET used_at = now()
+         WHERE code = $1 AND used_by IS NULL
+         RETURNING code`,
+        [code]
+      );
+      if (!claim.rows[0]) throw new Error('That invite code is invalid or already used');
+      claimedCode = claim.rows[0].code;
+    }
+    const { rows } = await client.query(
+      `INSERT INTO users (username, password_hash, is_admin, is_member)
+       VALUES ($1, $2, $3, $3)
+       RETURNING id, username, token_balance, token_version, is_admin, is_member`,
+      [username, passwordHash, first]
+    );
+    const user = rows[0];
+    if (claimedCode) {
+      await client.query(`UPDATE invite_codes SET used_by = $2 WHERE code = $1`, [
+        claimedCode,
+        user.id,
+      ]);
+    }
+    await client.query('COMMIT');
+    return {
+      token: signToken(user),
+      user: {
+        id: user.id,
+        username: user.username,
+        token_balance: user.token_balance,
+        is_admin: user.is_admin,
+        is_member: user.is_member,
+      },
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
 // Tokens carry the user's token_version; bumping it revokes every session.
 export function signToken(user) {

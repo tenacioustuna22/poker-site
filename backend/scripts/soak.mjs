@@ -91,16 +91,17 @@ class Bot {
     this.stopped = false;
   }
 
-  async start() {
-    const reg = await api('/auth/register', { username: this.name, password: 'password1' });
+  async start(invite) {
+    const reg = await api('/auth/register', {
+      username: this.name,
+      password: 'password1',
+      invite,
+    });
     this.token = reg.token;
     this.id = reg.user.id;
-    await api('/users/deposit', { amount: 500 }, this.token);
-    await api('/subscription/trial', {}, this.token);
     this.socket = io(API, { auth: { token: this.token }, transports: ['websocket'] });
     this.socket.on('table:state', (st) => this.onState(st));
     await new Promise((r) => this.socket.on('connect', r));
-    this.loop();
   }
 
   emit(event, payload) {
@@ -147,7 +148,7 @@ class Bot {
               this.tableId = t.id;
               stats.sits++;
             } else if (String(res.error).includes('need') || String(res.error).includes('Buy-in')) {
-              await api('/users/deposit', { amount: 100 }, this.token);
+              await api(`/admin/players/${this.id}/adjust`, { amount: 100, note: 'rebuy' }, Bot.adminToken);
             }
           }
         } else if (Math.random() < 0.04) {
@@ -179,8 +180,20 @@ class Bot {
   }
 }
 
+// The first account on the fresh database bootstraps as admin; it invites,
+// funds, and enrolls every other bot through the real admin API.
 const bots = Array.from({ length: BOTS }, (_, i) => new Bot(i));
-for (const b of bots) await b.start();
+await bots[0].start(undefined);
+Bot.adminToken = bots[0].token;
+for (let i = 1; i < bots.length; i++) {
+  const { code } = await api('/admin/invites', {}, Bot.adminToken);
+  await bots[i].start(code);
+}
+for (const b of bots) {
+  await api(`/admin/players/${b.id}/adjust`, { amount: 500, note: 'soak stake' }, Bot.adminToken);
+  await api(`/admin/players/${b.id}/member`, { member: true }, Bot.adminToken);
+  b.loop();
+}
 
 await sleep(SECONDS * 1000);
 console.log('winding down: everyone cashes out…');
@@ -209,13 +222,12 @@ check('every balance equals its ledger sum to the cent', ledgerOk);
 const totals = await q(`
   SELECT
     (SELECT coalesce(sum(token_balance), 0) FROM users) AS balances,
-    (SELECT coalesce(sum(amount), 0) FROM token_transactions WHERE type = 'deposit') AS deposits,
-    (SELECT coalesce(sum(amount), 0) FROM token_transactions WHERE type = 'subscription') AS subs`);
-const { balances, deposits, subs } = totals[0];
+    (SELECT coalesce(sum(amount), 0) FROM token_transactions WHERE type = 'admin') AS granted`);
+const { balances, granted } = totals[0];
 check(
-  'tokens conserved globally (balances = deposits - membership fees)',
-  Number(balances) === Number(deposits) + Number(subs),
-  `balances=${balances} deposits=${deposits} subs=${subs}`
+  'tokens conserved globally (balances = admin grants)',
+  Number(balances) === Number(granted),
+  `balances=${balances} granted=${granted}`
 );
 
 const hands = await q(`SELECT count(*)::int n, coalesce(sum(pot),0)::int pot FROM hands`);

@@ -24,8 +24,15 @@ NODE_ENV=production node src/index.js
 | `NODE_ENV` | prod | `production` enables static serving of `frontend/dist`. |
 | `PORT` | no | Default 4000. |
 | `CLIENT_ORIGIN` | dev only | CORS origin for the Vite dev server; irrelevant when same-origin in prod. |
-| `CRYPTO_CONFIRM_MS` | no | Simulated gateway confirm delay (default 8000). Goes away with a real payment provider. |
 | `LOG_LEVEL` | no | pino level, default `info`. Logs are JSON on stdout — point your log shipper at them. |
+
+## First boot: becoming the host
+
+The first account registered on an empty database is automatically the host
+(admin + member) — register yours before sharing the URL. Every later signup
+needs a single-use invite code minted from `/admin`. In production the admin
+page refuses to work until the host account has two-factor sign-in enabled
+(profile → Security), since that account controls the token supply.
 
 ## Deploys and restarts
 

@@ -4,6 +4,7 @@ import { query } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import {
   signToken,
+  registerUser,
   requestPasswordReset,
   resetPassword,
   changePassword,
@@ -16,37 +17,15 @@ import { verifyTotp } from '../services/totp.js';
 
 const router = Router();
 
-const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
-
 router.post('/register', async (req, res) => {
-  const { username, password } = req.body ?? {};
-
-  if (!USERNAME_RE.test(username ?? '')) {
-    return res.status(400).json({ error: 'Username must be 3-32 characters: letters, numbers, underscore' });
-  }
-  if (typeof password !== 'string' || password.length < 8) {
-    return res.status(400).json({ error: 'Password must be at least 8 characters' });
-  }
-
-  const passwordHash = await bcrypt.hash(password, 12);
-
+  const { username, password, invite } = req.body ?? {};
   try {
-    const { rows } = await query(
-      `INSERT INTO users (username, password_hash)
-       VALUES ($1, $2)
-       RETURNING id, username, token_balance, token_version`,
-      [username, passwordHash]
-    );
-    const user = rows[0];
-    return res.status(201).json({
-      token: signToken(user),
-      user: { id: user.id, username: user.username, token_balance: user.token_balance },
-    });
+    return res.status(201).json(await registerUser(username, password, invite));
   } catch (err) {
     if (err.code === '23505') {
       return res.status(409).json({ error: 'Username is already taken' });
     }
-    throw err;
+    return res.status(400).json({ error: err.message });
   }
 });
 
@@ -57,7 +36,8 @@ router.post('/login', async (req, res) => {
   }
 
   const { rows } = await query(
-    `SELECT id, username, password_hash, token_balance, token_version, totp_enabled, totp_secret
+    `SELECT id, username, password_hash, token_balance, token_version, totp_enabled, totp_secret,
+            is_admin, is_member
      FROM users WHERE username = $1`,
     [username]
   );
@@ -76,7 +56,13 @@ router.post('/login', async (req, res) => {
 
   return res.json({
     token: signToken(user),
-    user: { id: user.id, username: user.username, token_balance: user.token_balance },
+    user: {
+      id: user.id,
+      username: user.username,
+      token_balance: user.token_balance,
+      is_admin: user.is_admin,
+      is_member: user.is_member,
+    },
   });
 });
 

@@ -11,8 +11,8 @@ import { dirname, join } from 'node:path';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import tablesRouter from './routes/tables.js';
-import walletRoutes from './routes/wallet.js';
-import subscriptionRoutes from './routes/subscription.js';
+import adminRoutes from './routes/admin.js';
+import devRoutes from './routes/dev.js';
 import notesRoutes from './routes/notes.js';
 import { pool } from './db/pool.js';
 import { TableManager } from './game/tableManager.js';
@@ -70,9 +70,9 @@ app.get('/api/health', async (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/tables', tablesRouter(manager));
-app.use('/api/wallet', walletRoutes);
-app.use('/api/subscription', subscriptionRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/notes', notesRoutes);
+if (!PROD) app.use('/api/dev', devRoutes);
 
 // In production one process serves the built frontend too.
 if (PROD) {

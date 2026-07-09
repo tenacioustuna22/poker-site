@@ -23,7 +23,6 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/poker
       PG_BASE_URL: postgresql://postgres:postgres@localhost:5432
       JWT_SECRET: ci-only-secret-not-used-anywhere-real
-      CRYPTO_CONFIRM_MS: '500'
     defaults:
       run:
         working-directory: backend

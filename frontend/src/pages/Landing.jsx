@@ -47,12 +47,12 @@ function Hero() {
         <span className="brand__pip" aria-hidden="true">♠</span>
         <span className="brand__name">No Rake Club</span>
       </div>
-      <p className="eyebrow">Flat monthly · Zero rake</p>
+      <p className="eyebrow">Private club · Zero rake</p>
       <h1 className="hero__title">
         The house<br />takes nothing.
       </h1>
       <p className="hero__sub">
-        One flat membership. Every hand rake-free. Whatever you win at the table
+        A private table for friends. Every hand rake-free. Whatever you win
         is yours to keep — down to the last chip.
       </p>
       <RakeTicker />
@@ -69,6 +69,7 @@ function AuthCard({ onAuthed }) {
   const [resetSent, setResetSent] = useState(false);
   const [needsCode, setNeedsCode] = useState(false);
   const [code, setCode] = useState('');
+  const [invite, setInvite] = useState('');
 
   const isRegister = mode === 'register';
 
@@ -78,7 +79,7 @@ function AuthCard({ onAuthed }) {
     setBusy(true);
     try {
       const res = isRegister
-        ? await register(username.trim(), password)
+        ? await register(username.trim(), password, invite.trim())
         : await login(username.trim(), password, needsCode ? code.trim() : undefined);
       if (res.requires2fa) {
         setNeedsCode(true);
@@ -193,6 +194,20 @@ function AuthCard({ onAuthed }) {
           />
         </label>
 
+        {isRegister && (
+          <label className="field">
+            <span className="field__label">Invite code</span>
+            <input
+              className="field__input"
+              value={invite}
+              onChange={(e) => setInvite(e.target.value.toUpperCase())}
+              placeholder="From the host"
+              maxLength={8}
+              required
+            />
+          </label>
+        )}
+
         {needsCode && !isRegister && (
           <label className="field">
             <span className="field__label">Authenticator code</span>
@@ -218,8 +233,8 @@ function AuthCard({ onAuthed }) {
 
       <p className="card__foot">
         {isRegister
-          ? 'Your first month is on us. Cancel anytime.'
-          : 'New here? Create an account — first month free.'}
+          ? 'Invite-only — the host deals you in with tokens and a seat.'
+          : 'New here? Create an account with your invite code.'}
       </p>
       {!isRegister && (
         <p className="card__foot">

@@ -1,5 +1,5 @@
 import { decodeToken, assertTokenCurrent } from '../services/auth.js';
-import { assertActiveMember } from '../services/subscriptions.js';
+import { assertMember } from '../services/admin.js';
 
 const room = (tableId) => `table:${tableId}`;
 
@@ -109,7 +109,7 @@ export function attachTableSockets(io, manager) {
     });
 
     handle('table:sit', async (tableId, { seatIdx, buyIn }) => {
-      await assertActiveMember(userId);
+      await assertMember(userId);
       const balance = await manager.sit(tableId, userId, username, Number(seatIdx), Number(buyIn));
       await socket.join(room(tableId));
       return { balance, state: manager.state(tableId, userId) };

@@ -16,7 +16,7 @@ export async function setupTestDb(dbName) {
   const { runMigrations } = await import('../../src/db/migrate.js');
   await runMigrations(pool);
   await pool.query(
-    'TRUNCATE crypto_transfers, hand_players, hands, token_transactions, table_seats, tables, users RESTART IDENTITY CASCADE'
+    'TRUNCATE invite_codes, hand_players, hands, token_transactions, table_seats, tables, users RESTART IDENTITY CASCADE'
   );
   return pool;
 }

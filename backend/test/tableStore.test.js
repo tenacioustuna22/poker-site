@@ -75,9 +75,11 @@ test('cashOut removes the seat and credits tokens', async () => {
   assert.equal(await getSeat(pool, tableId, alice), null);
 });
 
-test('deposit credits the balance', async () => {
-  const balance = await store.deposit({ userId: bob, amount: '25.00' });
-  assert.equal(balance, '30.00');
+test('userTransactions lists the ledger newest-first with table names', async () => {
+  const rows = await store.userTransactions(alice);
+  assert.equal(rows[0].type, 'cash_out');
+  assert.equal(rows[0].table_name, 'Test');
+  assert.equal(rows.at(-1).type, 'buy_in');
 });
 
 test('syncHandBoundary records hand history and userStats aggregates it', async () => {
