@@ -18,10 +18,19 @@ const inviteCode = () =>
   Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
 
 export class TableManager {
-  constructor({ actionTimeoutMs = 30000, disconnectedTimeoutMs = 5000, nextHandDelayMs = 4000 } = {}) {
+  constructor({
+    actionTimeoutMs = 30000,
+    disconnectedTimeoutMs = 5000,
+    nextHandDelayMs = 4000,
+    timeBankMs = 60000,
+    timeBankChunkMs = 30000,
+  } = {}) {
     this.actionTimeoutMs = actionTimeoutMs;
     this.disconnectedTimeoutMs = disconnectedTimeoutMs;
     this.nextHandDelayMs = nextHandDelayMs;
+    this.timeBankMs = timeBankMs;
+    this.timeBankChunkMs = timeBankChunkMs;
+    this.timeBanks = new Map();
     this.tables = new Map();
     this.meta = new Map();
     this.queues = new Map();
@@ -187,9 +196,13 @@ export class TableManager {
       inviteCode: meta?.isPrivate ? meta.inviteCode : null,
       acting:
         clock && table.hand?.phase === 'acting'
-          ? { deadline: clock.deadline, total: clock.total }
+          ? { deadline: clock.deadline, total: clock.total, timeBank: clock.timeBank ?? false }
           : null,
     };
+  }
+
+  #bankKey(tableId, userId) {
+    return `${tableId}:${userId}`;
   }
 
   sit(tableId, userId, nickname, seatIdx, chips) {
@@ -248,6 +261,7 @@ export class TableManager {
         table.seats[seatIdx] = seat;
         throw err;
       }
+      this.timeBanks.delete(this.#bankKey(tableId, userId));
       await this.#postProcess(table);
       return { pending: false, chips: result.chips, balance };
     });
@@ -303,7 +317,7 @@ export class TableManager {
     this.onChange?.(table.id);
   }
 
-  #armTimers(table) {
+  #armTimers(table, usingBank = false, bankDelay = 0) {
     clearTimeout(this.actionTimers.get(table.id));
     this.actionTimers.delete(table.id);
     this.actionDeadlines.delete(table.id);
@@ -313,12 +327,30 @@ export class TableManager {
       this.nextHandTimers.delete(table.id);
 
       const actorId = table.hand.currentActorId();
-      const delay = table.getSeat(actorId)?.connected
-        ? this.actionTimeoutMs
-        : this.disconnectedTimeoutMs;
-      this.actionDeadlines.set(table.id, { deadline: Date.now() + delay, total: delay });
+      const delay = usingBank
+        ? bankDelay
+        : table.getSeat(actorId)?.connected
+          ? this.actionTimeoutMs
+          : this.disconnectedTimeoutMs;
+      this.actionDeadlines.set(table.id, {
+        deadline: Date.now() + delay,
+        total: delay,
+        timeBank: usingBank,
+      });
       const timer = setTimeout(() => {
         this.#run(table.id, async () => {
+          if (table.hand?.currentActorId() !== actorId) return;
+          // A connected player who runs out of time dips into their time
+          // bank before being auto-acted.
+          const bankKey = this.#bankKey(table.id, actorId);
+          const bank = this.timeBanks.get(bankKey) ?? this.timeBankMs;
+          if (!usingBank && bank > 0 && table.getSeat(actorId)?.connected) {
+            const extra = Math.min(bank, this.timeBankChunkMs);
+            this.timeBanks.set(bankKey, bank - extra);
+            this.#armTimers(table, true, extra);
+            this.onChange?.(table.id);
+            return;
+          }
           if (table.autoAct(actorId)) await this.#postProcess(table);
         }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'autoAct failed'));
       }, delay);

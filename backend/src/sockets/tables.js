@@ -28,10 +28,18 @@ export function attachTableSockets(io, manager) {
 
   // Hole cards are viewer-specific, so state goes out per socket, never to
   // the room as a whole.
+  function watcherCount(tableId, sockets) {
+    const seated = new Set(
+      manager.tables.get(tableId)?.seats.filter(Boolean).map((s) => s.userId) ?? []
+    );
+    return new Set(sockets.map((s) => s.data.userId).filter((id) => !seated.has(id))).size;
+  }
+
   async function broadcast(tableId) {
     const sockets = await io.in(room(tableId)).fetchSockets();
+    const watchers = watcherCount(tableId, sockets);
     for (const s of sockets) {
-      s.emit('table:state', manager.state(tableId, s.data.userId));
+      s.emit('table:state', { ...manager.state(tableId, s.data.userId), watchers });
     }
   }
   manager.onChange = (tableId) => broadcast(tableId).catch((err) => console.error(err));
@@ -72,6 +80,9 @@ export function attachTableSockets(io, manager) {
     handle('table:join', async (tableId) => {
       await socket.join(room(tableId));
       await manager.setPresence(tableId, userId, true);
+      // Spectators don't trigger a presence broadcast, so push one so
+      // everyone's watcher count updates.
+      broadcast(tableId).catch(() => {});
       return { state: manager.state(tableId, userId), chat: chatHistory.get(tableId) ?? [] };
     });
 
@@ -88,6 +99,7 @@ export function attachTableSockets(io, manager) {
       if (!(await hasOtherSocketInRoom(socket, tableId))) {
         await manager.setPresence(tableId, userId, false);
       }
+      broadcast(tableId).catch(() => {});
     });
 
     handle('table:sit', async (tableId, { seatIdx, buyIn }) => {
@@ -118,6 +130,7 @@ export function attachTableSockets(io, manager) {
         const tableId = Number(r.slice(6));
         hasOtherSocketInRoom(socket, tableId)
           .then((other) => (other ? null : manager.setPresence(tableId, userId, false)))
+          .then(() => broadcast(tableId))
           .catch((err) => console.error(err));
       }
     });

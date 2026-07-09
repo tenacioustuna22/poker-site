@@ -60,6 +60,19 @@ export async function getWallet(userId) {
   return { balance: balance.rows[0].token_balance, transfers: rows };
 }
 
+export async function userTransactions(userId, limit = 50) {
+  const { rows } = await pool.query(
+    `SELECT tt.id, tt.amount, tt.type, tt.created_at, t.name AS table_name
+     FROM token_transactions tt
+     LEFT JOIN tables t ON t.id = tt.table_id
+     WHERE tt.user_id = $1
+     ORDER BY tt.id DESC
+     LIMIT $2`,
+    [userId, limit]
+  );
+  return rows;
+}
+
 export async function requestDeposit(userId, amount) {
   const value = validAmount(amount);
   if (!value) throw new Error(`Deposit must be between 0.01 and ${MAX_AMOUNT} tokens`);

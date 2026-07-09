@@ -188,7 +188,10 @@ export default function TablePage({ token, user, onUser }) {
       setChat((c) => [...c.slice(-99), m]);
       if (!chatOpenRef.current) setUnread((u) => u + 1);
     });
+    let firstConnect = true;
     socket.on('connect', () => {
+      if (!firstConnect) setToast('Reconnected — dealing you back in.');
+      firstConnect = false;
       emitWithAck(socket, 'table:join', { tableId: Number(tableId) })
         .then((res) => {
           setSt(res.state);
@@ -404,6 +407,11 @@ export default function TablePage({ token, user, onUser }) {
               Private · {st.inviteCode}
             </span>
           )}
+          {st.watchers > 0 && (
+            <span className="tbl__blinds" title="People watching without a seat">
+              👁 {st.watchers}
+            </span>
+          )}
         </div>
         <div className="tbl__bar-right">
           <button
@@ -593,10 +601,11 @@ export default function TablePage({ token, user, onUser }) {
           <div className="dock__actions">
             {acting && (
               <span
-                className={`dock__clock ${secondsLeft <= 7 ? 'dock__clock--low' : ''}`}
-                aria-label={`${secondsLeft} seconds to act`}
+                className={`dock__clock ${secondsLeft <= 7 || acting.timeBank ? 'dock__clock--low' : ''}`}
+                title={acting.timeBank ? 'Time bank — extra time from your reserve' : undefined}
+                aria-label={`${secondsLeft} seconds to act${acting.timeBank ? ' (time bank)' : ''}`}
               >
-                {secondsLeft}s
+                {acting.timeBank ? `+${secondsLeft}s` : `${secondsLeft}s`}
               </span>
             )}
             <button type="button" className="act act--fold" onClick={() => act({ type: 'fold' })} disabled={busy}>

@@ -203,6 +203,18 @@ async function sit(page, name) {
   );
   await clickByText(a, '.modal .chip-btn--brass', 'Done');
 
+  // Receipts: the ledger modal lists the deposit that just confirmed
+  await clickByText(a, '.wallet__links .wallet__withdraw', 'History');
+  await waitFor(a, '.tx__row');
+  const firstTx = await a.evaluate(() => document.querySelector('.tx__row').textContent);
+  console.log(
+    firstTx.includes('Deposit') && firstTx.includes('+25.00')
+      ? 'PASS: transaction history shows the confirmed deposit'
+      : `FAIL: first transaction row is "${firstTx}"`
+  );
+  await a.screenshot({ path: 'screenshots/transactions.png' });
+  await a.evaluate(() => document.querySelector('.profile__close').click());
+
   // A brand-new account must explicitly accept the free month before sitting.
   const resC = await fetch(`${API}/api/auth/register`, {
     method: 'POST',

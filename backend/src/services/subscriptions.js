@@ -3,6 +3,11 @@ import { pool } from '../db/pool.js';
 export const PRICES = { monthly: '9.99', yearly: '100.00' };
 const PERIODS = { monthly: '1 month', yearly: '1 year' };
 
+// A failed renewal doesn't cut access instantly: auto-renewing members keep
+// playing for a few days while renewal is retried on every status read.
+const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
+
 // Charges the plan price from the token balance; returns false when the
 // balance can't cover it (the membership simply stays lapsed).
 async function chargeAndExtend(client, userId, plan) {
@@ -30,11 +35,15 @@ function toStatus(row) {
   const now = Date.now();
   const periodEnd = row.sub_period_end ? new Date(row.sub_period_end) : null;
   const trialEnd = row.sub_trial_ends_at ? new Date(row.sub_trial_ends_at) : null;
-  const active = Boolean(periodEnd && periodEnd.getTime() > now);
+  const paidUp = Boolean(periodEnd && periodEnd.getTime() > now);
+  const graceEnd = periodEnd ? periodEnd.getTime() + GRACE_MS : 0;
+  const inGrace = !paidUp && Boolean(periodEnd && row.sub_auto_renew && graceEnd > now);
   return {
     plan: row.sub_plan,
-    active,
-    inTrial: active && Boolean(trialEnd && trialEnd.getTime() > now),
+    active: paidUp || inGrace,
+    inTrial: paidUp && Boolean(trialEnd && trialEnd.getTime() > now),
+    inGrace,
+    graceUntil: inGrace ? new Date(graceEnd).toISOString() : null,
     autoRenew: row.sub_auto_renew,
     trialAvailable: row.sub_plan === null,
     periodEnd: periodEnd?.toISOString() ?? null,
@@ -118,19 +127,58 @@ export async function resumeSubscription(userId) {
 }
 
 // Buying a plan charges the balance now and starts the period now — used to
-// renew a lapsed membership or to switch to yearly (which ends any trial).
+// renew a lapsed membership or to switch to yearly. Switching from a paid
+// month to yearly credits the unused part of that month against the price.
 export async function purchaseSubscription(userId, plan) {
   if (!PRICES[plan]) throw new Error('Unknown plan');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const charged = await chargeAndExtend(client, userId, plan);
-    if (!charged) {
-      throw new Error(`You need ${PRICES[plan]} tokens for the ${plan} plan — add tokens first`);
+    const { rows } = await client.query(
+      `SELECT sub_plan, sub_period_end, sub_trial_ends_at FROM users WHERE id = $1 FOR UPDATE`,
+      [userId]
+    );
+    if (!rows[0]) throw new Error('User not found');
+    const row = rows[0];
+    const now = Date.now();
+    const periodEnd = row.sub_period_end ? new Date(row.sub_period_end).getTime() : 0;
+    const paidUp = periodEnd > now;
+    const inTrial =
+      paidUp && row.sub_trial_ends_at && new Date(row.sub_trial_ends_at).getTime() > now;
+    const upgrade = plan === 'yearly' && row.sub_plan === 'monthly' && paidUp;
+
+    if (paidUp && !upgrade) throw new Error('Your membership is already active');
+
+    let price = Number(PRICES[plan]);
+    if (upgrade && !inTrial) {
+      const unusedFraction = Math.min(1, (periodEnd - now) / MONTH_MS);
+      price = Math.max(0, price - Number(PRICES.monthly) * unusedFraction);
+    }
+    const charge = price.toFixed(2);
+
+    const debit = await client.query(
+      `UPDATE users
+       SET token_balance = token_balance - $2,
+           sub_plan = $3,
+           sub_period_end = now() + $4::interval,
+           sub_trial_ends_at = NULL,
+           sub_auto_renew = true
+       WHERE id = $1 AND token_balance >= $2
+       RETURNING id`,
+      [userId, charge, plan, PERIODS[plan]]
+    );
+    if (!debit.rows[0]) {
+      throw new Error(`You need ${charge} tokens for the ${plan} plan — add tokens first`);
+    }
+    if (Number(charge) > 0) {
+      await client.query(
+        `INSERT INTO token_transactions (user_id, amount, type) VALUES ($1, $2, 'subscription')`,
+        [userId, `-${charge}`]
+      );
     }
     await client.query('COMMIT');
   } catch (err) {
-    if (client) await client.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();

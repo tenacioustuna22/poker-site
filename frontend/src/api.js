@@ -38,6 +38,8 @@ export const findTableByCode = (token, code) =>
 
 export const getWallet = (token) => request('/api/wallet', { token });
 
+export const getTransactions = (token) => request('/api/wallet/transactions', { token });
+
 export const requestDeposit = (token, amount) =>
   request('/api/wallet/deposits', { method: 'POST', body: { amount }, token });
 

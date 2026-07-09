@@ -66,3 +66,11 @@ test('the transaction ledger records deposits and withdrawals', async () => {
     { amount: '-15.00', type: 'withdrawal' },
   ]);
 });
+
+test('userTransactions lists the ledger newest-first', async () => {
+  const rows = await wallet.userTransactions(alice);
+  assert.equal(rows[0].type, 'withdrawal');
+  assert.equal(rows[0].amount, '-15.00');
+  assert.equal(rows[1].type, 'deposit');
+  assert.equal(rows[1].amount, '25.00');
+});

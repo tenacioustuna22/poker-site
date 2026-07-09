@@ -13,6 +13,7 @@ import {
   changePassword,
   logoutAll,
   getHands,
+  getTransactions,
 } from '../api';
 import { fmt } from '../money';
 import SeatMap from '../components/SeatMap.jsx';
@@ -521,6 +522,59 @@ function WithdrawModal({ token, balance, onBalance, onClose }) {
   );
 }
 
+const TX_LABELS = {
+  deposit: 'Deposit',
+  withdrawal: 'Withdrawal',
+  buy_in: 'Buy-in',
+  cash_out: 'Cash-out',
+  top_up: 'Top-up',
+  subscription: 'Membership',
+};
+
+function TransactionsModal({ token, onClose }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    getTransactions(token)
+      .then(({ transactions }) => setRows(transactions))
+      .catch((err) => setError(err.message));
+  }, [token]);
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Transaction history">
+      <div className="modal__card modal__card--wide">
+        <p className="rail-card__label">Wallet</p>
+        <h2 className="profile__name">Transaction history</h2>
+        {error && <p className="error" role="alert">{error}</p>}
+        {!rows && !error && <p className="profile__wait">Adding it up…</p>}
+        {rows?.length === 0 && <p className="profile__wait">Nothing yet — make a deposit to get started.</p>}
+        <div className="hist">
+          {rows?.map((t) => (
+            <div className="tx__row" key={t.id}>
+              <span className="tx__what">
+                {TX_LABELS[t.type] ?? t.type}
+                {t.table_name && <i className="tx__table"> · {t.table_name}</i>}
+              </span>
+              <span className="hist__when">
+                {new Date(t.created_at).toLocaleString('en-US', {
+                  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+                })}
+              </span>
+              <b className={Number(t.amount) > 0 ? 'hist__net--up' : 'hist__net--down'}>
+                {Number(t.amount) > 0 ? '+' : ''}{Number(t.amount).toFixed(2)}
+              </b>
+            </div>
+          ))}
+        </div>
+        <button type="button" className="chip-btn profile__close" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function WalletCard({ token, balance, onBalance }) {
   const [custom, setCustom] = useState('');
   const [modal, setModal] = useState(null);
@@ -570,9 +624,14 @@ function WalletCard({ token, balance, onBalance }) {
           Deposit
         </button>
       </form>
-      <button type="button" className="wallet__withdraw" onClick={() => setModal({ type: 'withdraw' })}>
-        Withdraw tokens
-      </button>
+      <div className="wallet__links">
+        <button type="button" className="wallet__withdraw" onClick={() => setModal({ type: 'withdraw' })}>
+          Withdraw tokens
+        </button>
+        <button type="button" className="wallet__withdraw" onClick={() => setModal({ type: 'history' })}>
+          History
+        </button>
+      </div>
       {error && <p className="rail-card__error" role="alert">{error}</p>}
 
       {modal?.type === 'deposit' && (
@@ -591,6 +650,7 @@ function WalletCard({ token, balance, onBalance }) {
           onClose={() => setModal(null)}
         />
       )}
+      {modal?.type === 'history' && <TransactionsModal token={token} onClose={() => setModal(null)} />}
     </div>
   );
 }
@@ -652,14 +712,19 @@ function MembershipCard({ token }) {
   let line = 'Membership ended';
   let detail = 'Renew to take a seat at any table.';
   if (sub?.active) {
-    if (sub.inTrial) {
+    if (sub.inGrace) {
+      line = `Renewal due · access ends ${shortDate(sub.graceUntil)}`;
+      detail = 'Your balance couldn’t cover the renewal. Add tokens and it renews on its own.';
+    } else if (sub.inTrial) {
       line = `Free month · ends ${shortDate(sub.periodEnd)}`;
       detail = sub.autoRenew
         ? `Then ${sub.prices.monthly}/mo from your balance. Cancel now and it ends today.`
         : 'Canceling — ends today.';
     } else if (sub.autoRenew) {
       line = `${sub.plan === 'yearly' ? 'Yearly' : 'Monthly'} · renews ${shortDate(sub.periodEnd)}`;
-      detail = `${sub.plan === 'yearly' ? sub.prices.yearly + '/yr' : sub.prices.monthly + '/mo'} from your balance.`;
+      detail = `${sub.plan === 'yearly' ? sub.prices.yearly + '/yr' : sub.prices.monthly + '/mo'} from your balance.${
+        sub.plan === 'monthly' ? ' Switching to yearly credits your unused month.' : ''
+      }`;
     } else {
       line = `Ends ${shortDate(sub.periodEnd)}`;
       detail = 'Auto-renew is off.';
@@ -673,6 +738,16 @@ function MembershipCard({ token }) {
       <p className="member__detail">{detail}</p>
       {error && <p className="code-form__error" role="alert">{error}</p>}
       <div className="member__actions">
+        {sub?.active && sub.inGrace && (
+          <button
+            type="button"
+            className="lob__signout"
+            disabled={busy}
+            onClick={() => doAction('purchase', sub.plan ?? 'monthly')}
+          >
+            Renew now
+          </button>
+        )}
         {sub?.active && sub.autoRenew && (
           <>
             {sub.plan === 'monthly' && (

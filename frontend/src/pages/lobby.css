@@ -380,6 +380,37 @@
 }
 .wallet__status--ok { color: #2e7d5b; }
 
+.wallet__links {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+}
+
+/* ---------- Transactions ---------- */
+.tx__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.7rem;
+  align-items: baseline;
+  border: 1px solid #e4dac4;
+  border-radius: 10px;
+  padding: 0.5rem 0.8rem;
+  background: linear-gradient(180deg, #f9f5ea, #f3edde);
+  font-size: 0.85rem;
+}
+.tx__what { font-weight: 600; }
+.tx__table {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--ink-dim);
+  font-size: 0.78rem;
+}
+.tx__row b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- Membership ---------- */
 .member {
   border: 1px solid var(--hairline);

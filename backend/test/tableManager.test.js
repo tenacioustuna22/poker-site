@@ -194,3 +194,27 @@ test('table state exposes the action clock while someone is on it', async () => 
   assert.equal(m.state(tableId, alice).acting, null);
   m.stop();
 });
+
+test('time bank grants extra chunks before the auto-act', async () => {
+  const m = new TableManager({
+    nextHandDelayMs: 25,
+    actionTimeoutMs: 90,
+    disconnectedTimeoutMs: 90,
+    timeBankMs: 150,
+    timeBankChunkMs: 120,
+  });
+  await m.init();
+  managers.push(m);
+  const table = m.tables.get(tableId);
+
+  await m.setPresence(tableId, alice, true);
+  await m.setPresence(tableId, bob, true);
+  await until(() => table.hand !== null && table.hand.phase === 'acting');
+  const actor = table.hand.currentActorId();
+
+  await until(() => m.state(tableId, actor).acting?.timeBank === true, 3000);
+  assert.equal(table.hand.currentActorId(), actor, 'still their turn while on the bank');
+
+  await until(() => !table.handRunning() || table.hand.currentActorId() !== actor, 3000);
+  m.stop();
+});
