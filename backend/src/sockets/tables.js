@@ -3,7 +3,17 @@ import { assertActiveMember } from '../services/subscriptions.js';
 
 const room = (tableId) => `table:${tableId}`;
 
+const CHAT_KEEP = 30;
+
 export function attachTableSockets(io, manager) {
+  // Ephemeral per-table chat: late joiners get the recent scrollback.
+  const chatHistory = new Map();
+  const pushChat = (tableId, msg) => {
+    const arr = chatHistory.get(tableId) ?? [];
+    arr.push(msg);
+    if (arr.length > CHAT_KEEP) arr.shift();
+    chatHistory.set(tableId, arr);
+  };
   io.use(async (socket, next) => {
     try {
       const decoded = decodeToken(socket.handshake.auth?.token);
@@ -62,7 +72,15 @@ export function attachTableSockets(io, manager) {
     handle('table:join', async (tableId) => {
       await socket.join(room(tableId));
       await manager.setPresence(tableId, userId, true);
-      return { state: manager.state(tableId, userId) };
+      return { state: manager.state(tableId, userId), chat: chatHistory.get(tableId) ?? [] };
+    });
+
+    handle('chat:send', async (tableId, { text }) => {
+      const clean = String(text ?? '').trim().slice(0, 200);
+      if (!clean) throw new Error('Say something first');
+      const msg = { userId, username, text: clean, at: Date.now() };
+      pushChat(tableId, msg);
+      io.to(room(tableId)).emit('chat:message', { tableId, ...msg });
     });
 
     handle('table:leaveRoom', async (tableId) => {

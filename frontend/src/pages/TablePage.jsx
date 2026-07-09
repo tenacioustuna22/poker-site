@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { connectSocket, emitWithAck } from '../socket';
 import { fmt } from '../money';
+import { sounds, isMuted, setMuted } from '../sounds';
 import './table.css';
 
 const SLOTS = [
@@ -9,6 +10,12 @@ const SLOTS = [
 ];
 const lerp = (a, b, t) => a + (b - a) * t;
 const toward = ([x, y], t) => [lerp(x, 50, t), lerp(y, 50, t)];
+
+const POT_POS = [50, 24];
+const slotAt = (i, rot, n) => SLOTS[((i - rot + n) % n) % 8];
+const betPosAt = (i, rot, n) => toward(slotAt(i, rot, n), 0.52);
+const REDUCED_MOTION =
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
 
@@ -157,6 +164,17 @@ export default function TablePage({ token, user, onUser }) {
   const [raiseTo, setRaiseTo] = useState(0);
   const [preselect, setPreselect] = useState(null);
   const armedCall = useRef(0);
+  const [muted, setMutedState] = useState(isMuted());
+  const [chat, setChat] = useState([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [chatDraft, setChatDraft] = useState('');
+  const chatOpenRef = useRef(false);
+  const chatListRef = useRef(null);
+  const [flights, setFlights] = useState([]);
+  const flightSeq = useRef(0);
+  const ovalRef = useRef(null);
+  const prevStRef = useRef(null);
 
   useEffect(() => {
     const socket = connectSocket(token);
@@ -165,13 +183,95 @@ export default function TablePage({ token, user, onUser }) {
     socket.on('server:draining', () =>
       setNotice('The room is restarting after this hand — your chips are safe.')
     );
+    socket.on('chat:message', (m) => {
+      if (m.tableId !== Number(tableId)) return;
+      setChat((c) => [...c.slice(-99), m]);
+      if (!chatOpenRef.current) setUnread((u) => u + 1);
+    });
     socket.on('connect', () => {
       emitWithAck(socket, 'table:join', { tableId: Number(tableId) })
-        .then((res) => setSt(res.state))
+        .then((res) => {
+          setSt(res.state);
+          setChat(res.chat ?? []);
+        })
         .catch((err) => setToast(err.message));
     });
     return () => socket.disconnect();
   }, [token, tableId]);
+
+  // Everything that reacts to the previous state → new state transition:
+  // sounds, chips sweeping to the pot on a street change, and the pot
+  // sliding out to the winners.
+  useEffect(() => {
+    const prev = prevStRef.current;
+    prevStRef.current = st;
+    if (!st) return;
+    const ph = prev?.hand;
+    const ch = st.hand;
+    if (!ch) return;
+
+    const justCompleted = ch.phase === 'complete' && (!ph || ph.phase !== 'complete');
+    if (ch.phase === 'acting' && (!ph || ph.phase === 'complete')) sounds.deal();
+    else if (ch.phase === 'acting' && ph && ph.phase === 'acting' && ch.street !== ph.street) sounds.deal();
+    if (ch.phase === 'acting' && ph?.phase === 'acting') {
+      const betGrew = ch.players.some((p) => {
+        const before = ph.players.find((x) => x.id === p.id);
+        return before && p.streetContributed > before.streetContributed;
+      });
+      if (betGrew) sounds.chips();
+      if (ch.actor === user.id && ph.actor !== user.id) sounds.turn();
+    }
+    if (justCompleted) sounds.win();
+
+    if (REDUCED_MOTION || !ph || !prev) return;
+    const n = st.seats.length;
+    const myIdx = st.seats.findIndex((s) => s && s.userId === user.id);
+    const rot = myIdx !== -1 ? myIdx : 0;
+    const spawn = [];
+
+    const streetAdvanced =
+      (ch.phase === 'acting' && ph.phase === 'acting' && ch.street !== ph.street) || justCompleted;
+    if (streetAdvanced) {
+      for (const p of ph.players) {
+        if (p.streetContributed <= 0) continue;
+        const idx = prev.seats.findIndex((s) => s && s.userId === p.id);
+        if (idx !== -1) spawn.push({ from: betPosAt(idx, rot, n), to: POT_POS, delay: 0 });
+      }
+    }
+    if (justCompleted && ch.result) {
+      for (const w of ch.result.winners ?? []) {
+        const idx = st.seats.findIndex((s) => s && s.userId === w.playerId);
+        if (idx !== -1) {
+          spawn.push({ from: POT_POS, to: toward(slotAt(idx, rot, n), 0.12), delay: 450 });
+        }
+      }
+    }
+    if (spawn.length === 0) return;
+    const rect = ovalRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const items = spawn.map((s) => ({
+      id: ++flightSeq.current,
+      left: s.from[0],
+      top: s.from[1],
+      dx: ((s.to[0] - s.from[0]) / 100) * rect.width,
+      dy: ((s.to[1] - s.from[1]) / 100) * rect.height,
+      delay: s.delay,
+    }));
+    setFlights((f) => [...f, ...items]);
+    const ids = new Set(items.map((i) => i.id));
+    setTimeout(() => setFlights((f) => f.filter((x) => !ids.has(x.id))), 1400);
+  }, [st]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+    if (chatOpen) setUnread(0);
+  }, [chatOpen]);
+
+  useEffect(() => {
+    if (chatOpen && chatListRef.current) {
+      chatListRef.current.scrollTop = chatListRef.current.scrollHeight;
+    }
+  }, [chat, chatOpen]);
 
   useEffect(() => {
     if (!toast) return;
@@ -253,6 +353,16 @@ export default function TablePage({ token, user, onUser }) {
     send('table:leave', {}, { onDone: () => navigate('/lobby') });
   }
 
+  function sendChat(e) {
+    e.preventDefault();
+    const text = chatDraft.trim();
+    if (!text) return;
+    setChatDraft('');
+    emitWithAck(socketRef.current, 'chat:send', { tableId: Number(tableId), text }).catch((err) =>
+      setToast(err.message)
+    );
+  }
+
   if (!st) {
     return (
       <div className="tbl">
@@ -295,9 +405,22 @@ export default function TablePage({ token, user, onUser }) {
             </span>
           )}
         </div>
-        {seated && (
-          <div className="tbl__bar-right">
-            <button
+        <div className="tbl__bar-right">
+          <button
+            type="button"
+            className="tbl__mini"
+            aria-pressed={muted}
+            title={muted ? 'Unmute table sounds' : 'Mute table sounds'}
+            onClick={() => {
+              setMuted(!muted);
+              setMutedState(!muted);
+            }}
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+          {seated && (
+            <>
+              <button
               type="button"
               className="tbl__mini"
               onClick={() => { setModalError(''); setTopUpOpen(true); }}
@@ -305,16 +428,32 @@ export default function TablePage({ token, user, onUser }) {
             >
               Add chips
             </button>
-            <button type="button" className="tbl__mini tbl__mini--leave" onClick={leaveTable}>
-              Leave table
-            </button>
-          </div>
-        )}
+              <button type="button" className="tbl__mini tbl__mini--leave" onClick={leaveTable}>
+                Leave table
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <div className="tbl__felt-area">
-        <div className="oval">
+        <div className="oval" ref={ovalRef}>
           <div className="oval__brand" aria-hidden="true">♠ No Rake Club</div>
+
+          {flights.map((f) => (
+            <span
+              key={f.id}
+              className="oval__chipfly"
+              aria-hidden="true"
+              style={{
+                left: `${f.left}%`,
+                top: `${f.top}%`,
+                '--dx': `${f.dx}px`,
+                '--dy': `${f.dy}px`,
+                animationDelay: `${f.delay}ms`,
+              }}
+            />
+          ))}
 
           {hand && (
             <>
@@ -515,6 +654,52 @@ export default function TablePage({ token, user, onUser }) {
 
       {toast && <p className="tbl__toast" role="alert">{toast}</p>}
       {notice && <p className="tbl__toast tbl__toast--notice" role="status">{notice}</p>}
+
+      <div className="chat">
+        {chatOpen ? (
+          <div className="chat__panel">
+            <div className="chat__head">
+              <span>Table talk</span>
+              <button
+                type="button"
+                className="chat__hide"
+                aria-label="Hide chat"
+                onClick={() => setChatOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="chat__list" ref={chatListRef}>
+              {chat.length === 0 && (
+                <p className="chat__empty">Say hello — only this table sees it.</p>
+              )}
+              {chat.map((m, i) => (
+                <p className="chat__msg" key={`${m.at}-${i}`}>
+                  <b className={m.userId === user.id ? 'chat__me' : ''}>{m.username}</b> {m.text}
+                </p>
+              ))}
+            </div>
+            <form className="chat__form" onSubmit={sendChat}>
+              <input
+                className="chat__input"
+                value={chatDraft}
+                onChange={(e) => setChatDraft(e.target.value)}
+                maxLength={200}
+                placeholder="Table talk…"
+                aria-label="Chat message"
+              />
+              <button className="chat__send" type="submit" disabled={!chatDraft.trim()}>
+                Send
+              </button>
+            </form>
+          </div>
+        ) : (
+          <button type="button" className="chat__toggle" onClick={() => setChatOpen(true)}>
+            Chat
+            {unread > 0 && <i className="chat__badge">{unread}</i>}
+          </button>
+        )}
+      </div>
 
       {buySeat !== null && (
         <AmountModal

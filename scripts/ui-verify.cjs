@@ -134,6 +134,26 @@ async function sit(page, name) {
   console.log('PASS: pre-selected Check/Fold auto-folded to the raise');
   await actorPage.screenshot({ path: 'screenshots/table-result.png' });
 
+  // Chat: A talks, B gets an unread badge and reads it
+  await a.bringToFront();
+  await a.evaluate(() => document.querySelector('.chat__toggle').click());
+  await waitFor(a, '.chat__input');
+  await a.type('.chat__input', 'gl everyone');
+  await a.evaluate(() => document.querySelector('.chat__send').click());
+  await sleep(600);
+  await b.bringToFront();
+  const badge = await b.evaluate(() => document.querySelector('.chat__badge')?.textContent ?? null);
+  await b.evaluate(() => document.querySelector('.chat__toggle').click());
+  await waitFor(b, '.chat__msg');
+  const msg = await b.evaluate(() => [...document.querySelectorAll('.chat__msg')].at(-1).textContent);
+  console.log(
+    msg.includes('gl everyone') && msg.includes('ui_alice')
+      ? `PASS: chat delivered to the other player (unread badge was ${badge})`
+      : `FAIL: chat shows "${msg}"`
+  );
+  await b.screenshot({ path: 'screenshots/table-chat.png' });
+  await b.evaluate(() => document.querySelector('.chat__hide').click());
+
   for (const [p, name] of [[b, 'B'], [a, 'A']]) {
     await p.bringToFront();
     await clickByText(p, '.tbl__mini--leave', 'Leave table');
