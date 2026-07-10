@@ -248,6 +248,51 @@ async function sit(page, name) {
   await c.screenshot({ path: 'screenshots/transactions.png' });
   await c.close();
 
+  // Password reset protocol: the fresh player raises a hand from the landing
+  // page, the host sees the badge and mints a one-time code, the player
+  // redeems it and signs in with the new password.
+  const d = await (await browser.createBrowserContext()).newPage();
+  await d.setViewport({ width: 1280, height: 800 });
+  await d.bringToFront();
+  await d.goto(APP, { waitUntil: 'networkidle0' });
+  await clickByText(d, '.card__link', 'Forgot your password?');
+  await waitFor(d, 'input[autocomplete="username"]');
+  await d.type('input[autocomplete="username"]', freshName);
+  await clickByText(d, '.submit', 'Ask the host for a reset');
+  await waitFor(d, 'a.submit');
+
+  await a.bringToFront();
+  await a.goto(`${APP}/admin`, { waitUntil: 'networkidle0' });
+  await waitFor(a, '.admin__grid');
+  const hasResetBadge = await a.evaluate((name) => {
+    const row = [...document.querySelectorAll('.admin__grid')].find((r) => r.textContent.includes(name));
+    return Boolean(row?.querySelector('.admin__tag--reset'));
+  }, freshName);
+  console.log(hasResetBadge ? 'PASS: reset request badges the player on the admin roster' : 'FAIL: no reset badge');
+  await a.evaluate((name) => {
+    const row = [...document.querySelectorAll('.admin__grid')].find((r) => r.textContent.includes(name));
+    [...row.querySelectorAll('button')].find((x) => x.textContent === 'Reset').click();
+  }, freshName);
+  await waitFor(a, '.admin__freshCode b');
+  const resetCode = await a.evaluate(() => document.querySelector('.admin__freshCode b').textContent);
+  await a.screenshot({ path: 'screenshots/admin-reset.png' });
+  console.log(`host minted reset code ${resetCode}; saved admin-reset.png`);
+
+  await d.bringToFront();
+  await clickByText(d, 'a.submit', 'I have my code');
+  await waitFor(d, 'input[placeholder="From the host"]');
+  await d.type('input[placeholder="From the host"]', resetCode);
+  await d.type('input[autocomplete="new-password"]', 'password-reset1');
+  await clickByText(d, '.submit', 'Set new password');
+  await waitFor(d, 'a.submit--ghost');
+  await d.goto(APP, { waitUntil: 'networkidle0' });
+  await d.type('input[autocomplete="username"]', freshName);
+  await d.type('input[autocomplete="current-password"]', 'password-reset1');
+  await clickByText(d, '.submit', 'Sign in');
+  await waitFor(d, '.room-row', 8000);
+  console.log('PASS: reset code redeemed — player signed in with the new password');
+  await d.close();
+
   // Create a private game, capture its invite code, and have B join by code.
   await a.goto(`${APP}/lobby`, { waitUntil: 'networkidle0' });
   await waitFor(a, '.create-btn');

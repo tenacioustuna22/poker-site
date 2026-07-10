@@ -43,25 +43,37 @@ test('revoking sessions invalidates existing tokens', async () => {
   await assert.rejects(auth.assertTokenCurrent(auth.decodeToken(token)), /Session revoked/);
 });
 
-test('password reset: unknown users get no token, real flow is single-use', async () => {
-  assert.equal(await auth.requestPasswordReset('nobody-here', 'http://x'), null);
+test('password reset: the request raises a flag, the host mints a single-use code', async () => {
+  await auth.flagResetRequest('nobody-here');
 
-  const token = await auth.requestPasswordReset('alice', 'http://x');
-  assert.ok(token);
+  await auth.flagResetRequest('alice');
+  let { rows } = await pool.query(`SELECT reset_requested_at FROM users WHERE id = $1`, [alice]);
+  assert.ok(rows[0].reset_requested_at, 'request lands on the account');
 
-  await assert.rejects(auth.resetPassword(token, 'short'), /at least 8/);
-  await auth.resetPassword(token, 'brand-new-password');
+  await assert.rejects(auth.issueResetCode(999999), /No such player/);
+  const { code, username } = await auth.issueResetCode(alice);
+  assert.equal(username, 'alice');
+  assert.match(code, /^[A-Z2-9]{8}$/);
 
-  const { rows } = await pool.query(`SELECT password_hash FROM users WHERE id = $1`, [alice]);
-  assert.ok(await bcrypt.compare('brand-new-password', rows[0].password_hash));
+  ({ rows } = await pool.query(`SELECT reset_requested_at FROM users WHERE id = $1`, [alice]));
+  assert.equal(rows[0].reset_requested_at, null, 'minting the code clears the flag');
 
-  await assert.rejects(auth.resetPassword(token, 'another-password'), /invalid or has expired/);
+  await assert.rejects(auth.resetPassword(code, 'short'), /at least 8/);
+  await auth.resetPassword(` ${code.toLowerCase()} `, 'brand-new-password');
+
+  const { rows: u } = await pool.query(`SELECT password_hash FROM users WHERE id = $1`, [alice]);
+  assert.ok(await bcrypt.compare('brand-new-password', u[0].password_hash));
+
+  await assert.rejects(auth.resetPassword(code, 'another-password'), /invalid or has expired/);
 });
 
-test('expired reset tokens are rejected', async () => {
-  const token = await auth.requestPasswordReset('alice', 'http://x');
+test('a fresh code retires the outstanding one, and codes expire', async () => {
+  const { code: stale } = await auth.issueResetCode(alice);
+  const { code: current } = await auth.issueResetCode(alice);
+  await assert.rejects(auth.resetPassword(stale, 'whatever-pass'), /invalid or has expired/);
+
   await pool.query(`UPDATE password_resets SET expires_at = now() - interval '1 minute'`);
-  await assert.rejects(auth.resetPassword(token, 'whatever-pass'), /invalid or has expired/);
+  await assert.rejects(auth.resetPassword(current, 'whatever-pass'), /invalid or has expired/);
 });
 
 test('change password requires the current one and revokes other sessions', async () => {

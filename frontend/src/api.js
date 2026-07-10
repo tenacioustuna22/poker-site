@@ -51,6 +51,9 @@ export const adminAdjust = (token, playerId, amount, note) =>
 export const adminCreateInvite = (token) =>
   request('/api/admin/invites', { method: 'POST', body: {}, token });
 
+export const adminResetCode = (token, playerId) =>
+  request(`/api/admin/players/${playerId}/reset-code`, { method: 'POST', body: {}, token });
+
 export const forgotPassword = (username) =>
   request('/api/auth/forgot', { method: 'POST', body: { username } });
 

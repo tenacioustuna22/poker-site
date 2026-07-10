@@ -4,7 +4,7 @@ import { resetPassword } from '../api';
 
 export default function ResetPage() {
   const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  const [code, setCode] = useState(params.get('token') ?? '');
   const [password, setPassword] = useState('');
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
@@ -15,7 +15,7 @@ export default function ResetPage() {
     setError('');
     setBusy(true);
     try {
-      await resetPassword(token, password);
+      await resetPassword(code.trim(), password);
       setDone(true);
     } catch (err) {
       setError(err.message);
@@ -41,6 +41,22 @@ export default function ResetPage() {
             </>
           ) : (
             <form className="form" onSubmit={submit}>
+              <p className="dash__note" style={{ margin: 0 }}>
+                Enter the one-time code the host gave you. It works once and expires
+                after an hour.
+              </p>
+              <label className="field">
+                <span className="field__label">Reset code</span>
+                <input
+                  className="field__input"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder="From the host"
+                  maxLength={8}
+                  autoComplete="one-time-code"
+                  required
+                />
+              </label>
               <label className="field">
                 <span className="field__label">New password</span>
                 <input

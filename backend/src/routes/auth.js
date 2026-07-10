@@ -5,7 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import {
   signToken,
   registerUser,
-  requestPasswordReset,
+  flagResetRequest,
   resetPassword,
   changePassword,
   revokeAllSessions,
@@ -95,8 +95,7 @@ router.post('/2fa/disable', requireAuth, async (req, res) => {
 router.post('/forgot', async (req, res) => {
   const { username } = req.body ?? {};
   if (typeof username === 'string' && username.length > 0) {
-    const baseUrl = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
-    await requestPasswordReset(username, baseUrl);
+    await flagResetRequest(username.trim());
   }
   return res.json({ ok: true });
 });

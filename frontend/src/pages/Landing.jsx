@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { register, login, forgotPassword } from '../api';
 
 function Hero() {
@@ -72,12 +73,25 @@ function AuthCard({ onAuthed }) {
       <div className="card">
         <h2 className="dash__hi">Reset your password</h2>
         {resetSent ? (
-          <p className="dash__note">
-            If that account exists, a reset link has been issued. On this local build it appears
-            in the server log.
-          </p>
+          <>
+            <p className="dash__note">
+              The host has been notified. Ask them for your one-time reset code — over text,
+              Discord, wherever — then redeem it here.
+            </p>
+            <Link
+              className="submit"
+              style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: '1.1rem' }}
+              to="/reset"
+            >
+              I have my code
+            </Link>
+          </>
         ) : (
           <form className="form" onSubmit={handleForgot}>
+            <p className="dash__note" style={{ margin: 0 }}>
+              No email here — the host hands out reset codes personally. This tells them you
+              need one.
+            </p>
             <label className="field">
               <span className="field__label">Username</span>
               <input
@@ -90,8 +104,11 @@ function AuthCard({ onAuthed }) {
             </label>
             {error && <p className="error" role="alert">{error}</p>}
             <button className="submit" type="submit" disabled={busy}>
-              {busy ? 'One moment…' : 'Send reset link'}
+              {busy ? 'One moment…' : 'Ask the host for a reset'}
             </button>
+            <p className="card__foot" style={{ margin: 0 }}>
+              Already have a code? <Link className="card__link" to="/reset">Redeem it</Link>
+            </p>
           </form>
         )}
         <button

@@ -28,8 +28,10 @@ admin-run, real stakes settled between friends outside the app.
 - Registration is invite-only; the first account created on an empty database becomes the host
 
 **Accounts & stats**
-- Sessions with server-side revocation, password reset/change, optional TOTP two-factor
+- Sessions with server-side revocation, password change, optional TOTP two-factor
   (RFC 6238 on `node:crypto`, verified against the RFC test vectors)
+- Forgotten passwords route through the host: the request lands on the admin roster, the host
+  mints a one-time reset code and relays it out-of-band — no email anywhere in the stack
 - VPIP / PFR / flop c-bet / WTSD tracked per player from recorded hand history, with an in-app
   hand-history viewer and monthly + all-time biggest-winner leaderboards
 
@@ -72,7 +74,7 @@ Deploys drain gracefully on SIGTERM — no new hands, live hands finish, then ex
 
 ```bash
 cd backend
-npm test                    # 118 unit + DB integration tests (needs Postgres)
+npm test                    # 109 unit + DB integration tests (needs Postgres)
 npm run smoke               # end-to-end money path: plays a hand over sockets,
                             #   SIGKILLs the server mid-hand, verifies recovery
 node scripts/soak.mjs       # bot players hammer an isolated server, then the
@@ -90,9 +92,9 @@ CI runs the test suite and the crash-recovery smoke against a real Postgres on e
 backend/
   migrations/          numbered SQL migrations
   src/game/            pure poker engine (cards, evaluator, hand, table) + manager
-  src/services/        subscriptions, wallet, auth/2FA, notes
+  src/services/        auth/2FA, admin economy, notes
   src/sockets/         table rooms, chat, per-viewer state
-  src/routes/          REST: auth, users, tables, wallet, subscription, notes
+  src/routes/          REST: auth, users, tables, admin, notes
 frontend/
   src/pages/           landing, lobby, table, reset
 docs/                  PRD, screenshots

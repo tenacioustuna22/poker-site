@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
 import { pool, query } from '../db/pool.js';
+import { newCode } from './codes.js';
 
 // The admin account is the only mint. Every balance change lands in the
 // ledger (type 'admin'), so balance == ledger-sum stays provable.
@@ -23,7 +23,7 @@ export async function assertMember(userId) {
 export async function listPlayers() {
   const { rows } = await query(
     `SELECT u.id, u.username, u.token_balance, u.is_member, u.is_admin, u.totp_enabled,
-            u.created_at, coalesce(sum(ts.chips), 0)::int AS chips_in_play
+            u.created_at, u.reset_requested_at, coalesce(sum(ts.chips), 0)::int AS chips_in_play
      FROM users u
      LEFT JOIN table_seats ts ON ts.user_id = u.id
      GROUP BY u.id
@@ -102,10 +102,6 @@ export async function adjustBalance(userId, amount, note) {
     client.release();
   }
 }
-
-const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const newCode = () =>
-  Array.from({ length: 8 }, () => CODE_ALPHABET[randomBytes(1)[0] % CODE_ALPHABET.length]).join('');
 
 export async function createInvite(adminId) {
   for (let attempt = 0; ; attempt++) {

@@ -34,6 +34,11 @@ needs a single-use invite code minted from `/admin`. In production the admin
 page refuses to work until the host account has two-factor sign-in enabled
 (profile → Security), since that account controls the token supply.
 
+Password resets go through you too — there is no email anywhere. "Forgot your
+password?" flags the account on your admin roster; you mint a one-time reset
+code (Reset button, valid one hour) and hand it to the player over text or
+Discord. They redeem it at `/reset`.
+
 ## Deploys and restarts
 
 `SIGTERM`/`SIGINT` triggers a graceful drain: no new hands are dealt, players

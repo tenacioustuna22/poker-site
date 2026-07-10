@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { getAdminOverview, adminSetMember, adminAdjust, adminCreateInvite } from '../api';
+import { getAdminOverview, adminSetMember, adminAdjust, adminCreateInvite, adminResetCode } from '../api';
 import { fmt } from '../money';
 import './lobby.css';
 import './admin.css';
@@ -89,6 +89,7 @@ export default function AdminPage({ token, user }) {
   const [error, setError] = useState('');
   const [adjusting, setAdjusting] = useState(null);
   const [freshCode, setFreshCode] = useState('');
+  const [freshReset, setFreshReset] = useState(null);
 
   const load = () =>
     getAdminOverview(token)
@@ -104,6 +105,16 @@ export default function AdminPage({ token, user }) {
   async function toggleMember(p) {
     try {
       await adminSetMember(token, p.id, !p.is_member);
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function newResetCode(p) {
+    try {
+      const { code, username } = await adminResetCode(token, p.id);
+      setFreshReset({ code, username });
       load();
     } catch (err) {
       setError(err.message);
@@ -156,6 +167,12 @@ export default function AdminPage({ token, user }) {
 
             <section className="admin__card">
               <p className="code-form__label">Players</p>
+              {freshReset && (
+                <p className="admin__freshCode">
+                  Reset code for {freshReset.username}: <b>{freshReset.code}</b> — share it
+                  privately; it works once and expires in an hour.
+                </p>
+              )}
               <div className="admin__grid admin__grid--head" aria-hidden="true">
                 <span>Player</span><span>Balance</span><span>At tables</span><span>Member</span><span></span>
               </div>
@@ -164,6 +181,11 @@ export default function AdminPage({ token, user }) {
                   <span className="admin__name">
                     {p.username}
                     {p.is_admin && <i className="admin__tag">host</i>}
+                    {p.reset_requested_at && (
+                      <i className="admin__tag admin__tag--reset" title={`Asked ${when(p.reset_requested_at)}`}>
+                        reset?
+                      </i>
+                    )}
                   </span>
                   <span className="admin__num">{Number(p.token_balance).toFixed(2)}</span>
                   <span className="admin__num">{Number(p.chips_in_play) > 0 ? fmt(p.chips_in_play) : '—'}</span>
@@ -175,9 +197,14 @@ export default function AdminPage({ token, user }) {
                   >
                     {p.is_member ? 'Member' : 'Off'}
                   </button>
-                  <button type="button" className="lob__signout" onClick={() => setAdjusting(p)}>
-                    Adjust
-                  </button>
+                  <span className="admin__actions">
+                    <button type="button" className="lob__signout" onClick={() => setAdjusting(p)}>
+                      Adjust
+                    </button>
+                    <button type="button" className="lob__signout" onClick={() => newResetCode(p)}>
+                      Reset
+                    </button>
+                  </span>
                 </div>
               ))}
             </section>

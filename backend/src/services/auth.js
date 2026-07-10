@@ -1,11 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { pool, query } from '../db/pool.js';
-import { sendPasswordReset } from './mailer.js';
+import { newCode } from './codes.js';
 import { generateSecret, verifyTotp, otpauthUrl } from './totp.js';
 
-const RESET_TTL_MS = 30 * 60 * 1000;
 const hashToken = (t) => createHash('sha256').update(t).digest('hex');
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
 
@@ -94,23 +93,44 @@ export async function revokeAllSessions(userId) {
   await query(`UPDATE users SET token_version = token_version + 1 WHERE id = $1`, [userId]);
 }
 
-// Always resolves the same way so usernames can't be probed; the link only
-// exists when the account does.
-export async function requestPasswordReset(username, baseUrl) {
-  const { rows } = await query(`SELECT id, username FROM users WHERE username = $1`, [username]);
-  const user = rows[0];
-  if (!user) return null;
-  const token = randomBytes(32).toString('base64url');
-  await query(
-    `INSERT INTO password_resets (user_id, token_hash, expires_at)
-     VALUES ($1, $2, now() + ($3::int * interval '1 millisecond'))`,
-    [user.id, hashToken(token), RESET_TTL_MS]
-  );
-  sendPasswordReset({ username: user.username, url: `${baseUrl}/reset?token=${token}` });
-  return token;
+// There is no mail: a forgotten password raises a hand on the host's admin
+// page. Always resolves the same way so usernames can't be probed.
+export async function flagResetRequest(username) {
+  await query(`UPDATE users SET reset_requested_at = now() WHERE username = $1`, [username]);
 }
 
-export async function resetPassword(token, newPassword) {
+// The host mints a one-time code and relays it out-of-band (text, Discord).
+// Only the hash is stored; a fresh code retires any outstanding one.
+export async function issueResetCode(userId) {
+  const code = newCode();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `UPDATE users SET reset_requested_at = NULL WHERE id = $1 RETURNING username`,
+      [userId]
+    );
+    if (!rows[0]) throw new Error('No such player');
+    await client.query(
+      `UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`,
+      [userId]
+    );
+    await client.query(
+      `INSERT INTO password_resets (user_id, token_hash, expires_at)
+       VALUES ($1, $2, now() + interval '1 hour')`,
+      [userId, hashToken(code)]
+    );
+    await client.query('COMMIT');
+    return { code, username: rows[0].username };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function resetPassword(code, newPassword) {
   if (typeof newPassword !== 'string' || newPassword.length < 8) {
     throw new Error('Password must be at least 8 characters');
   }
@@ -121,9 +141,9 @@ export async function resetPassword(token, newPassword) {
       `UPDATE password_resets SET used_at = now()
        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
        RETURNING user_id`,
-      [hashToken(token)]
+      [hashToken(String(code ?? '').trim().toUpperCase())]
     );
-    if (!rows[0]) throw new Error('That reset link is invalid or has expired');
+    if (!rows[0]) throw new Error('That reset code is invalid or has expired');
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await client.query(
       `UPDATE users SET password_hash = $2, token_version = token_version + 1 WHERE id = $1`,

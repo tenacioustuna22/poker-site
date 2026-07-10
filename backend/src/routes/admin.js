@@ -10,6 +10,7 @@ import {
   createInvite,
   listInvites,
 } from '../services/admin.js';
+import { issueResetCode } from '../services/auth.js';
 import { log } from '../log.js';
 
 const router = Router();
@@ -57,6 +58,16 @@ router.post('/players/:id/adjust', async (req, res) => {
 
 router.post('/invites', async (req, res) => {
   res.status(201).json({ code: await createInvite(req.userId) });
+});
+
+router.post('/players/:id/reset-code', async (req, res) => {
+  try {
+    const result = await issueResetCode(Number(req.params.id));
+    log.info({ admin: req.userId, player: Number(req.params.id) }, 'password reset code issued');
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 export default router;

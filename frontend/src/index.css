@@ -339,7 +339,6 @@ body {
 @media (max-width: 860px) {
   .layout { grid-template-columns: 1fr; gap: 2.4rem; max-width: 27rem; }
   .hero__sub { max-width: none; }
-  .ticker { max-width: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
