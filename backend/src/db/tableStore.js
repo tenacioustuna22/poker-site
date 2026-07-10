@@ -212,8 +212,8 @@ export async function loadTables() {
 
 export async function createTable(def) {
   const { rows } = await pool.query(
-    `INSERT INTO tables (name, small_blind, big_blind, min_buy_in, max_buy_in, max_seats, is_private, invite_code, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `INSERT INTO tables (name, small_blind, big_blind, min_buy_in, max_buy_in, max_seats, is_private, invite_code, created_by, seven_deuce)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      RETURNING *`,
     [
       def.name,
@@ -225,6 +225,7 @@ export async function createTable(def) {
       def.isPrivate ?? false,
       def.inviteCode ?? null,
       def.createdBy ?? null,
+      def.sevenDeuce ?? false,
     ]
   );
   return rows[0];

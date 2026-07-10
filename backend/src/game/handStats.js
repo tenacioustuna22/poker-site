@@ -28,6 +28,16 @@ export function deriveHandStats(hand) {
   const winners = new Map((hand.result.winners ?? []).map((w) => [w.playerId, w.amount]));
   const showdownIds = new Set((hand.result.showdown ?? []).map((s) => s.playerId));
 
+  // Seven-deuce bounties move chips outside the pot; fold them into each
+  // player's net so recorded hands stay zero-sum.
+  const bountyDelta = new Map();
+  for (const b of hand.result.bounties ?? []) {
+    bountyDelta.set(b.playerId, (bountyDelta.get(b.playerId) ?? 0) + b.total);
+    for (const f of b.from) {
+      bountyDelta.set(f.playerId, (bountyDelta.get(f.playerId) ?? 0) - f.amount);
+    }
+  }
+
   return hand.players.map((p) => {
     const mine = preflop.filter((a) => a.playerId === p.id);
     const sawFlop = flopDealt && !preflopFolds.has(p.id);
@@ -40,7 +50,7 @@ export function deriveHandStats(hand) {
       cbet: cbet && p.id === aggressorId,
       showdown: sawFlop && showdownIds.has(p.id),
       won: (winners.get(p.id) ?? 0) > 0,
-      chipsDelta: (winners.get(p.id) ?? 0) - p.contributed,
+      chipsDelta: (winners.get(p.id) ?? 0) - p.contributed + (bountyDelta.get(p.id) ?? 0),
     };
   });
 }

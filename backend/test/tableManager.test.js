@@ -195,12 +195,12 @@ test('table state exposes the action clock while someone is on it', async () => 
   m.stop();
 });
 
-test('time bank grants extra chunks before the auto-act', async () => {
+test('the +15s button extends the clock from a finite bank; timeout auto-acts', async () => {
   const m = new TableManager({
     nextHandDelayMs: 25,
-    actionTimeoutMs: 90,
-    disconnectedTimeoutMs: 90,
-    timeBankMs: 150,
+    actionTimeoutMs: 150,
+    disconnectedTimeoutMs: 150,
+    timeBankMs: 240,
     timeBankChunkMs: 120,
   });
   await m.init();
@@ -211,11 +211,53 @@ test('time bank grants extra chunks before the auto-act', async () => {
   await m.setPresence(tableId, bob, true);
   await until(() => table.hand !== null && table.hand.phase === 'acting');
   const actor = table.hand.currentActorId();
+  const other = actor === alice ? bob : alice;
 
-  await until(() => m.state(tableId, actor).acting?.timeBank === true, 3000);
-  assert.equal(table.hand.currentActorId(), actor, 'still their turn while on the bank');
+  assert.equal(m.state(tableId, actor).acting.bank, 240, 'full bank to start');
+  await assert.rejects(m.useTimeBank(tableId, other), /Not your turn/);
 
+  const before = m.state(tableId, actor).acting.deadline;
+  await m.useTimeBank(tableId, actor);
+  const after = m.state(tableId, actor).acting;
+  assert.ok(after.deadline >= before + 100, 'deadline pushed out by the chunk');
+  assert.equal(after.timeBank, true);
+  assert.equal(after.bank, 120, 'chunk spent from the bank');
+  assert.equal(table.hand.currentActorId(), actor, 'still their turn');
+
+  // With no further presses the clock runs out and the auto-act fires.
   await until(() => !table.handRunning() || table.hand.currentActorId() !== actor, 3000);
+  m.stop();
+});
+
+test('a heads-up all-in offers run-it-twice and the runout is paced by the manager', async () => {
+  const m = new TableManager({
+    nextHandDelayMs: 25,
+    actionTimeoutMs: 5000,
+    disconnectedTimeoutMs: 5000,
+    ritOfferMs: 5000,
+    runoutStepMs: 15,
+  });
+  await m.init();
+  managers.push(m);
+  const table = m.tables.get(tableId);
+
+  await m.setPresence(tableId, alice, true);
+  await m.setPresence(tableId, bob, true);
+  await until(() => table.hand !== null && table.hand.phase === 'acting');
+
+  const first = table.hand.currentActorId();
+  const second = first === alice ? bob : alice;
+  const maxTo = table.hand.legalActions(first).raise.maxTo;
+  await m.act(tableId, first, { type: 'raise', to: maxTo });
+  await m.act(tableId, second, { type: 'call' });
+  assert.equal(table.hand.phase, 'ritOffer');
+  assert.ok(m.state(tableId, alice).acting, 'the offer runs on a visible clock');
+
+  await m.respondRit(tableId, first, true);
+  await m.respondRit(tableId, second, true);
+  await until(() => table.hand.phase === 'complete', 3000);
+  assert.equal(table.hand.result.ranTwice, true);
+  assert.equal(table.hand.result.boards.length, 2);
   m.stop();
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { connectSocket, emitWithAck } from '../socket';
 import { fmt } from '../money';
 import { sounds, isMuted, setMuted } from '../sounds';
@@ -7,12 +7,12 @@ import { getNotes, saveNote } from '../api';
 import './table.css';
 
 const SLOTS = [
-  [50, 103], [16, 93], [-1, 56], [8, 10], [34, -3], [66, -3], [92, 10], [101, 56],
+  [50, 103], [13, 92], [-1, 50], [13, 8], [50, -4], [87, 8], [101, 50], [87, 92],
 ];
 // Same seat order on a portrait felt: me at the bottom, opponents arcing
 // over the top, pulled inboard so bubbles stay on a narrow screen.
 const SLOTS_PORTRAIT = [
-  [50, 101], [13, 88], [9, 60], [13, 32], [32, 9], [68, 9], [87, 32], [91, 60],
+  [50, 101], [12, 87], [8, 56], [15, 25], [50, 8], [85, 25], [92, 56], [88, 87],
 ];
 const lerp = (a, b, t) => a + (b - a) * t;
 const toward = ([x, y], t) => [lerp(x, 50, t), lerp(y, 50, t)];
@@ -240,6 +240,7 @@ export default function TablePage({ token, user, onUser }) {
   const [notice, setNotice] = useState('');
   const [buySeat, setBuySeat] = useState(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
+  const [leaveWarn, setLeaveWarn] = useState(false);
   const [modalError, setModalError] = useState('');
   const [busy, setBusy] = useState(false);
   const [raiseTo, setRaiseTo] = useState(0);
@@ -309,7 +310,8 @@ export default function TablePage({ token, user, onUser }) {
 
     const justCompleted = ch.phase === 'complete' && (!ph || ph.phase !== 'complete');
     if (ch.phase === 'acting' && (!ph || ph.phase === 'complete')) sounds.deal();
-    else if (ch.phase === 'acting' && ph && ph.phase === 'acting' && ch.street !== ph.street) sounds.deal();
+    else if (ph && ch.phase !== 'complete' && ch.street !== ph.street) sounds.deal();
+    else if (ph && ch.secondBoard && !ph.secondBoard) sounds.deal();
     if (ch.phase === 'acting' && ph?.phase === 'acting') {
       const betGrew = ch.players.some((p) => {
         const before = ph.players.find((x) => x.id === p.id);
@@ -327,7 +329,9 @@ export default function TablePage({ token, user, onUser }) {
     const spawn = [];
 
     const streetAdvanced =
-      (ch.phase === 'acting' && ph.phase === 'acting' && ch.street !== ph.street) || justCompleted;
+      (ch.phase === 'acting' && ph.phase === 'acting' && ch.street !== ph.street) ||
+      (ph.phase === 'acting' && (ch.phase === 'ritOffer' || ch.phase === 'runout')) ||
+      justCompleted;
     if (streetAdvanced) {
       for (const p of ph.players) {
         if (p.streetContributed <= 0) continue;
@@ -422,9 +426,10 @@ export default function TablePage({ token, user, onUser }) {
   }, [st, preselect]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const iFolded = Boolean(handRunning && hand.players.find((p) => p.id === user.id)?.folded);
+  const actingPhase = hand?.phase === 'acting';
   useEffect(() => {
-    if (!handRunning || iFolded) setPreselect(null);
-  }, [handRunning, iFolded]);
+    if (!actingPhase || iFolded) setPreselect(null);
+  }, [actingPhase, iFolded]);
 
   // Only cards that just arrived animate in; on a fresh join the whole board
   // deals through in sequence.
@@ -464,6 +469,15 @@ export default function TablePage({ token, user, onUser }) {
 
   function leaveTable() {
     send('table:leave', {}, { onDone: () => navigate('/lobby') });
+  }
+
+  // Heading to the lobby gives up the seat — with a warning mid-hand, where
+  // the seat is held (and reclaimable by coming back) until the hand ends.
+  function backToLobby() {
+    if (!seated) return navigate('/lobby');
+    const inLiveHand = handRunning && me && !me.folded;
+    if (inLiveHand) return setLeaveWarn(true);
+    leaveTable();
   }
 
   function sendChat(e) {
@@ -509,9 +523,17 @@ export default function TablePage({ token, user, onUser }) {
 
       <header className="tbl__bar">
         <div className="tbl__bar-left">
-          <Link className="tbl__back" to="/lobby">‹ Lobby</Link>
+          <button type="button" className="tbl__back" onClick={backToLobby}>‹ Lobby</button>
           <span className="tbl__name">{st.name}</span>
           <span className="tbl__blinds">{fmt(st.smallBlind)} / {fmt(st.bigBlind)}</span>
+          {st.sevenDeuce && (
+            <span
+              className="tbl__blinds tbl__blinds--code"
+              title="Win a pot holding 7-2 offsuit and everyone at the table pays you a big blind"
+            >
+              7-2 game
+            </span>
+          )}
           {st.isPrivate && st.inviteCode && (
             <span className="tbl__blinds tbl__blinds--code" title="Share this code to invite players">
               Private · {st.inviteCode}
@@ -546,15 +568,6 @@ export default function TablePage({ token, user, onUser }) {
                 onClick={() => send('table:straddle', { on: !st.seats[mySeatIdx].straddleNext })}
               >
                 Straddle
-              </button>
-              <button
-                type="button"
-                className={`tbl__mini ${st.seats[mySeatIdx].runTwiceNext ? 'tbl__mini--on' : ''}`}
-                aria-pressed={st.seats[mySeatIdx].runTwiceNext}
-                title="When everyone left in an all-in pot has this on, the rest of the board is dealt twice — half the pot rides on each"
-                onClick={() => send('table:runtwice', { on: !st.seats[mySeatIdx].runTwiceNext })}
-              >
-                Run twice
               </button>
               <button
               type="button"
@@ -597,7 +610,7 @@ export default function TablePage({ token, user, onUser }) {
                 <span className="oval__pot-label">Pot</span>
                 <span className="oval__pot-amount">{fmt(hand.pot)}</span>
               </div>
-              <div className={`oval__board ${result?.boards ? 'oval__board--twice1' : ''}`}>
+              <div className={`oval__board ${hand.secondBoard ? 'oval__board--twice1' : ''}`}>
                 {board.map((c, i) => (
                   <span
                     className="oval__board-card"
@@ -608,9 +621,9 @@ export default function TablePage({ token, user, onUser }) {
                   </span>
                 ))}
               </div>
-              {result?.boards && (
+              {hand.secondBoard && (
                 <div className="oval__board oval__board--twice2">
-                  {result.boards[1].map((c, i) => (
+                  {hand.secondBoard.map((c, i) => (
                     <span
                       className="oval__board-card"
                       key={`r2-${c}-${i}`}
@@ -637,6 +650,15 @@ export default function TablePage({ token, user, onUser }) {
                 <p key={w.playerId} className="oval__result-line">
                   <b>{nickname(w.playerId)}</b> wins {fmt(w.amount)}
                   {w.hand ? ` — ${w.hand}` : ''}
+                </p>
+              ))}
+              {result.bounties?.map((b) => (
+                <p key={`b-${b.playerId}`} className="oval__result-line oval__result-line--bounty">
+                  <b>{nickname(b.playerId)}</b> showed{' '}
+                  {b.hole
+                    .map((c) => c.slice(0, -1).replace('T', '10') + SUIT_GLYPH[c.slice(-1)])
+                    .join(' ')}{' '}
+                  — collects a {fmt(b.total)} bounty
                 </p>
               ))}
             </div>
@@ -711,7 +733,43 @@ export default function TablePage({ token, user, onUser }) {
             {activeCount >= 2 ? 'Next hand is on the way…' : 'Waiting for another player to sit down.'}
           </p>
         )}
-        {seated && handRunning && !myTurn && me && !me.folded && !me.allIn && (
+        {hand?.phase === 'ritOffer' && (() => {
+          const offer = hand.ritOffer ?? { players: [], decided: [] };
+          const mine = offer.players.includes(user.id) && !offer.decided.includes(user.id);
+          if (!mine) {
+            return <p className="tbl__hint">Deciding whether to run it once or twice…</p>;
+          }
+          return (
+            <div className="dock__actions" role="group" aria-label="Run it once or twice?">
+              {acting && (
+                <span
+                  className={`dock__clock ${secondsLeft <= 4 ? 'dock__clock--low' : ''}`}
+                  aria-label={`${secondsLeft} seconds to choose`}
+                >
+                  {secondsLeft}s
+                </span>
+              )}
+              <button
+                type="button"
+                className="act act--flat"
+                disabled={busy}
+                onClick={() => send('table:rit', { twice: false })}
+              >
+                Run it once
+              </button>
+              <button
+                type="button"
+                className="act act--brass"
+                disabled={busy}
+                onClick={() => send('table:rit', { twice: true })}
+              >
+                Run it twice
+              </button>
+            </div>
+          );
+        })()}
+        {hand?.phase === 'runout' && <p className="tbl__hint">Running it out…</p>}
+        {seated && hand?.phase === 'acting' && !myTurn && me && !me.folded && !me.allIn && (
           <div className="preselect" role="group" aria-label="Pre-select your next action">
             <span className="tbl__hint">Waiting on {actorName}…</span>
             <button
@@ -740,19 +798,29 @@ export default function TablePage({ token, user, onUser }) {
             </button>
           </div>
         )}
-        {seated && handRunning && !myTurn && (!me || me.folded || me.allIn) && (
+        {seated && hand?.phase === 'acting' && !myTurn && (!me || me.folded || me.allIn) && (
           <p className="tbl__hint">{me && !me.folded ? `Waiting on ${actorName}…` : 'Hand in progress.'}</p>
         )}
         {myTurn && (
           <div className="dock__actions">
             {acting && (
               <span
-                className={`dock__clock ${secondsLeft <= 7 || acting.timeBank ? 'dock__clock--low' : ''}`}
-                title={acting.timeBank ? 'Time bank — extra time from your reserve' : undefined}
-                aria-label={`${secondsLeft} seconds to act${acting.timeBank ? ' (time bank)' : ''}`}
+                className={`dock__clock ${secondsLeft <= 5 || acting.timeBank ? 'dock__clock--low' : ''}`}
+                title={acting.timeBank ? 'Extra time in play' : undefined}
+                aria-label={`${secondsLeft} seconds to act${acting.timeBank ? ' (extra time)' : ''}`}
               >
                 {acting.timeBank ? `+${secondsLeft}s` : `${secondsLeft}s`}
               </span>
+            )}
+            {acting && acting.bank >= 15000 && (
+              <button
+                type="button"
+                className="dock__time"
+                title={`${Math.floor(acting.bank / 1000)}s of extra time left`}
+                onClick={() => send('table:time', {})}
+              >
+                +15s
+              </button>
             )}
             <button type="button" className="act act--fold" onClick={() => act({ type: 'fold' })} disabled={busy}>
               Fold
@@ -809,6 +877,34 @@ export default function TablePage({ token, user, onUser }) {
 
       {toast && <p className="tbl__toast" role="alert">{toast}</p>}
       {notice && <p className="tbl__toast tbl__toast--notice" role="status">{notice}</p>}
+
+      {leaveWarn && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="You're still in this hand">
+          <div className="modal__card">
+            <h2 className="modal__title">You're still in this hand</h2>
+            <p className="modal__note">
+              Head to the lobby anyway and you'll be folded when the action reaches you. Your
+              seat is held until this hand ends — come back before then and it's yours again.
+            </p>
+            <div className="modal__actions">
+              <button type="button" className="act act--ghost" onClick={() => setLeaveWarn(false)}>
+                Stay
+              </button>
+              <button
+                type="button"
+                className="act act--brass"
+                disabled={busy}
+                onClick={() => {
+                  setLeaveWarn(false);
+                  leaveTable();
+                }}
+              >
+                Go to lobby
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="chat">
         {chatOpen ? (

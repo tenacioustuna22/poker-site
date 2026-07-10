@@ -144,6 +144,12 @@
   letter-spacing: 0.1em;
   color: var(--sage);
 }
+.room-row__code--72 {
+  color: var(--brass-bright);
+  border: 1px solid rgba(216, 178, 78, 0.4);
+  border-radius: 999px;
+  padding: 0.08rem 0.45rem;
+}
 
 .room-row__stake,
 .room-row__buyin {

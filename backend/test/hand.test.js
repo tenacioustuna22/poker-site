@@ -14,6 +14,13 @@ const threePlayers = () => [
 
 const stack = (h, id) => h.players.find((p) => p.id === id).stack;
 
+// All-in runouts are paced by the manager in production; tests pump the
+// ticks (declining any run-it-twice offer unless they answer it themselves).
+const settle = (h) => {
+  if (h.phase === 'ritOffer') h.resolveRitTimeout();
+  while (h.phase === 'runout') h.advanceRunout();
+};
+
 test('blinds are posted and preflop action starts left of BB', () => {
   const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
   const state = h.getState();
@@ -84,6 +91,10 @@ test('all-in and calls run out the board automatically', () => {
   h.act('btn', { type: 'raise', to: 500 });
   h.act('sb', { type: 'call' });
   h.act('bb', { type: 'call' });
+  assert.equal(h.phase, 'runout', 'multiway all-in runs out paced, without an offer');
+  assert.equal(h.advanceRunout(), true);
+  assert.equal(h.board.length, 3, 'first tick deals the flop');
+  settle(h);
   assert.equal(h.phase, 'complete');
   assert.equal(h.result.reason, 'showdown');
   assert.equal(h.board.length, 5);
@@ -102,6 +113,7 @@ test('side pots: short stack wins main pot, second-best hand wins side pot', () 
   h.act('btn', { type: 'raise', to: 1000 });
   h.act('sb', { type: 'call' });
   h.act('bb', { type: 'call' });
+  settle(h);
   assert.equal(h.phase, 'complete');
 
   // main: 300*3=900 -> bb (AA); side: 700*2=1400 -> btn (KK)
@@ -231,6 +243,7 @@ test('short all-in raise does not reopen action for the original bettor', () => 
   assert.equal(legal.call, 30);
   assert.throws(() => h.act('btn', { type: 'raise', to: 300 }), /not been reopened/);
   h.act('btn', { type: 'call' });
+  settle(h);
   assert.equal(h.phase, 'complete');
 });
 
@@ -288,6 +301,7 @@ test('both blinds all-in from posting runs straight to showdown', () => {
   ];
   const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20 });
   h.act('btn', { type: 'call' });
+  settle(h);
   assert.equal(h.phase, 'complete');
   assert.equal(h.result.reason, 'showdown');
 });
@@ -383,21 +397,30 @@ test('straddle: chips conserved through a straddled all-in showdown', () => {
   h.act('sb', { type: 'call' });
   h.act('bb', { type: 'fold' });
   h.act('utg', { type: 'call' });
+  settle(h);
   assert.equal(h.phase, 'complete');
   assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 8000);
 });
 
-test('run it twice: unanimous all-in deals two boards and splits the pot', () => {
+test('run it twice: a heads-up all-in offers the choice, unanimous twice splits the pot', () => {
   // Heads-up deal order is BB first: b=KK, a=AA. Board 1 bricks (aces hold),
   // board 2 brings a king (trips take it).
   const deck = rig('Ks As Kd Ad  2c 7d 9h Jc 4s  Kc 5h 6s 8c 2s');
   const players = [
-    { id: 'a', stack: 200, runItTwice: true },
-    { id: 'b', stack: 200, runItTwice: true },
+    { id: 'a', stack: 200 },
+    { id: 'b', stack: 200 },
   ];
   const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck });
   h.act('a', { type: 'raise', to: 200 });
   h.act('b', { type: 'call' });
+  assert.equal(h.phase, 'ritOffer');
+  assert.throws(() => h.act('a', { type: 'fold' }), /not accepting actions/);
+  assert.throws(() => h.respondRit('nobody', true), /Only players in the hand/);
+  h.respondRit('a', true);
+  assert.equal(h.phase, 'ritOffer', 'waits for both players');
+  h.respondRit('b', true);
+  assert.equal(h.phase, 'runout');
+  while (h.phase === 'runout') h.advanceRunout();
   assert.equal(h.phase, 'complete');
   assert.equal(h.result.ranTwice, true);
   assert.equal(h.result.boards.length, 2);
@@ -416,19 +439,35 @@ test('run it twice: unanimous all-in deals two boards and splits the pot', () =>
   );
 });
 
-test('run it twice needs everyone still in the pot opted in', () => {
-  const deck = rig('Ks As Kd Ad  2c 7d 9h Jc 4s');
-  const players = [
-    { id: 'a', stack: 200, runItTwice: true },
-    { id: 'b', stack: 200 },
-  ];
-  const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck });
-  h.act('a', { type: 'raise', to: 200 });
-  h.act('b', { type: 'call' });
-  assert.equal(h.phase, 'complete');
-  assert.equal(h.result.ranTwice, undefined);
-  assert.equal(h.result.boards, undefined);
-  assert.equal(stack(h, 'a'), 400);
+test('any "run it once" answer — or the offer timing out — runs it once', () => {
+  const once = new Hand({
+    players: [{ id: 'a', stack: 200 }, { id: 'b', stack: 200 }],
+    button: 0, smallBlind: 10, bigBlind: 20,
+    deck: rig('Ks As Kd Ad  2c 7d 9h Jc 4s  Kc 5h 6s 8c 2s'),
+  });
+  once.act('a', { type: 'raise', to: 200 });
+  once.act('b', { type: 'call' });
+  once.respondRit('a', true);
+  once.respondRit('b', false);
+  assert.equal(once.phase, 'runout');
+  while (once.phase === 'runout') once.advanceRunout();
+  assert.equal(once.result.ranTwice, undefined);
+  assert.equal(once.result.boards, undefined);
+  assert.equal(stack(once, 'a'), 400);
+
+  const timedOut = new Hand({
+    players: [{ id: 'a', stack: 200 }, { id: 'b', stack: 200 }],
+    button: 0, smallBlind: 10, bigBlind: 20,
+    deck: rig('Ks As Kd Ad  2c 7d 9h Jc 4s  Kc 5h 6s 8c 2s'),
+  });
+  timedOut.act('a', { type: 'raise', to: 200 });
+  timedOut.act('b', { type: 'call' });
+  timedOut.respondRit('a', true);
+  timedOut.resolveRitTimeout();
+  assert.equal(timedOut.phase, 'runout');
+  while (timedOut.phase === 'runout') timedOut.advanceRunout();
+  assert.equal(timedOut.result.ranTwice, undefined);
+  assert.equal(stack(timedOut, 'a'), 400);
 });
 
 test('run it twice: odd pot gives the extra cent to the first board', () => {
@@ -437,14 +476,18 @@ test('run it twice: odd pot gives the extra cent to the first board', () => {
   const deck = rig('As Ks 2h Ad Kd 7d  3c 8d 9h Jc 4s  Kc 5h 6s 8c 2s');
   const players = [
     { id: 'btn', stack: 500 },
-    { id: 'sb', stack: 99, runItTwice: true },
-    { id: 'bb', stack: 99, runItTwice: true },
+    { id: 'sb', stack: 99 },
+    { id: 'bb', stack: 99 },
   ];
   const h = new Hand({ players, button: 0, smallBlind: 1, bigBlind: 2, deck });
   h.act('btn', { type: 'raise', to: 5 });
   h.act('sb', { type: 'raise', to: 99 });
   h.act('bb', { type: 'call' });
   h.act('btn', { type: 'fold' });
+  assert.equal(h.phase, 'ritOffer', 'the fold leaves two all-in players, so they get the choice');
+  h.respondRit('sb', true);
+  h.respondRit('bb', true);
+  while (h.phase === 'runout') h.advanceRunout();
   assert.equal(h.phase, 'complete');
   assert.equal(h.result.ranTwice, true);
   assert.equal(stack(h, 'sb'), 102);
@@ -458,8 +501,8 @@ test('run it twice: odd pot gives the extra cent to the first board', () => {
 test('an all-in called on the river runs once — nothing left to deal twice', () => {
   const deck = rig('Ks As Kd Ad  2c 7d 9h  Jc  4s');
   const players = [
-    { id: 'a', stack: 200, runItTwice: true },
-    { id: 'b', stack: 200, runItTwice: true },
+    { id: 'a', stack: 200 },
+    { id: 'b', stack: 200 },
   ];
   const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck });
   h.act('a', { type: 'call' });
@@ -476,20 +519,81 @@ test('an all-in called on the river runs once — nothing left to deal twice', (
   assert.equal(stack(h, 'a'), 400);
 });
 
-test('run it twice from a mid-hand flip shares the dealt prefix', () => {
+test('running it twice after a flop all-in shares the dealt prefix', () => {
   const deck = rig('Ks As Kd Ad  2c 7d 9h  Jc 4s  8c 2s');
   const players = [
-    { id: 'a', stack: 500, runItTwice: true },
+    { id: 'a', stack: 500 },
     { id: 'b', stack: 500 },
   ];
   const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck });
   h.act('a', { type: 'call' });
   h.act('b', { type: 'check' });
-  h.setRunItTwice('b', true);
   h.act('b', { type: 'raise', to: 480 });
   h.act('a', { type: 'call' });
+  assert.equal(h.phase, 'ritOffer');
+  h.respondRit('a', true);
+  h.respondRit('b', true);
+  while (h.phase === 'runout') h.advanceRunout();
   assert.equal(h.result.ranTwice, true);
   assert.deepEqual(h.result.boards[0].slice(0, 3), h.result.boards[1].slice(0, 3), 'flop is shared');
   assert.notDeepEqual(h.result.boards[0].slice(3), h.result.boards[1].slice(3));
   assert.equal(stack(h, 'a'), 1000, 'aces hold on both runouts');
+});
+
+test('seven-deuce game: winning with 7-2 offsuit collects a big blind from everyone', () => {
+  // Deal order sb, bb, btn: the button bluffs everyone off the pot with 7-2o.
+  const deck = rig('As Ks 7h Ad Kd 2c  3s 8d 9c Jh 4d');
+  const players = [
+    { id: 'btn', stack: 500 },
+    { id: 'sb', stack: 500 },
+    { id: 'bb', stack: 30 },
+  ];
+  const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck, sevenDeuce: true });
+  h.act('btn', { type: 'raise', to: 60 });
+  h.act('sb', { type: 'fold' });
+  h.act('bb', { type: 'fold' });
+  assert.equal(h.phase, 'complete');
+
+  assert.equal(h.result.bounties.length, 1);
+  const b = h.result.bounties[0];
+  assert.equal(b.playerId, 'btn');
+  assert.deepEqual(b.hole, ['7h', '2c']);
+  assert.equal(b.total, 30, 'a full blind from sb, the short bb pays what they have left');
+  assert.deepEqual(b.from, [{ playerId: 'sb', amount: 20 }, { playerId: 'bb', amount: 10 }]);
+  assert.equal(stack(h, 'btn'), 560);
+  assert.equal(stack(h, 'sb'), 470);
+  assert.equal(stack(h, 'bb'), 0);
+  assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 1030, 'bounties conserve chips');
+});
+
+test('seven-deuce game: no bounty when off, suited, or when 7-2 does not win', () => {
+  const off = new Hand({
+    players: [{ id: 'btn', stack: 500 }, { id: 'sb', stack: 500 }, { id: 'bb', stack: 500 }],
+    button: 0, smallBlind: 10, bigBlind: 20,
+    deck: rig('As Ks 7h Ad Kd 2c  3s 8d 9c Jh 4d'),
+  });
+  off.act('btn', { type: 'raise', to: 60 });
+  off.act('sb', { type: 'fold' });
+  off.act('bb', { type: 'fold' });
+  assert.equal(off.result.bounties, undefined, 'game off: no bounty');
+
+  const suited = new Hand({
+    players: [{ id: 'btn', stack: 500 }, { id: 'sb', stack: 500 }, { id: 'bb', stack: 500 }],
+    button: 0, smallBlind: 10, bigBlind: 20,
+    deck: rig('As Ks 7h Ad Kd 2h  3s 8d 9c Jh 4d'), sevenDeuce: true,
+  });
+  suited.act('btn', { type: 'raise', to: 60 });
+  suited.act('sb', { type: 'fold' });
+  suited.act('bb', { type: 'fold' });
+  assert.equal(suited.result.bounties, undefined, '7-2 suited does not count');
+
+  const lost = new Hand({
+    players: [{ id: 'btn', stack: 500 }, { id: 'sb', stack: 500 }, { id: 'bb', stack: 500 }],
+    button: 0, smallBlind: 10, bigBlind: 20,
+    deck: rig('7s Ks As 2d Kd Ad  3s 8d 9c Jh 4d'), sevenDeuce: true,
+  });
+  lost.act('btn', { type: 'raise', to: 60 });
+  lost.act('sb', { type: 'fold' });
+  lost.act('bb', { type: 'fold' });
+  assert.equal(lost.result.bounties, undefined, 'the 7-2 folded; the winner had aces');
 });

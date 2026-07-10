@@ -5,7 +5,7 @@ import { buildPots, distributePots } from './pots.js';
 const STREET_DEALS = { flop: 3, turn: 1, river: 1 };
 
 export class Hand {
-  constructor({ players, button, smallBlind, bigBlind, deck, straddle = false }) {
+  constructor({ players, button, smallBlind, bigBlind, deck, straddle = false, sevenDeuce = false }) {
     if (players.length < 2) throw new Error('A hand needs at least 2 players');
     for (const p of players) {
       if (!Number.isInteger(p.stack) || p.stack <= 0) {
@@ -25,8 +25,8 @@ export class Hand {
       folded: false,
       allIn: false,
       needsAction: false,
-      runItTwice: Boolean(p.runItTwice),
     }));
+    this.sevenDeuce = Boolean(sevenDeuce);
     this.button = button;
     this.smallBlind = smallBlind;
     this.bigBlind = bigBlind;
@@ -43,6 +43,9 @@ export class Hand {
     this.actor = -1;
     this.straddler = null;
     this.secondBoard = null;
+    this.ritVotes = null;
+    this.ritTwice = false;
+    this.sharedCount = 0;
 
     this.#start(straddle);
   }
@@ -226,13 +229,6 @@ export class Hand {
     if (this.actor === -1) this.#finishStreet();
   }
 
-  // A standing preference, not a mid-all-in negotiation: it can be flipped
-  // any time before the runout starts, and only a unanimous field runs twice.
-  setRunItTwice(playerId, on) {
-    const p = this.players.find((x) => x.id === playerId);
-    if (p && this.phase === 'acting') p.runItTwice = Boolean(on);
-  }
-
   #finishStreet() {
     if (this.street === 'river') {
       this.#showdown();
@@ -242,27 +238,24 @@ export class Hand {
     const bettingPossible = this.#activePlayers().length > 1;
 
     if (!bettingPossible) {
+      // All-in runout: the board comes street by street on the manager's
+      // clock, not all at once. Heads-up pots first get the run-it-twice
+      // decision; a short injected deck falls back to a single run.
       const unfolded = this.#unfoldedPlayers();
       const remaining = 5 - this.board.length;
-      if (
-        unfolded.length >= 2 &&
-        remaining > 0 &&
-        unfolded.every((p) => p.runItTwice) &&
-        this.deck.length >= remaining * 2
-      ) {
-        this.#runItTwice(remaining);
+      for (const p of this.players) p.streetContributed = 0;
+      this.sharedCount = this.board.length;
+      if (unfolded.length === 2 && this.deck.length >= remaining * 2) {
+        this.phase = 'ritOffer';
+        this.ritVotes = new Map();
+        this.events.push({ type: 'rit-offer', players: unfolded.map((p) => p.id) });
         return;
       }
-    }
-    while (this.street !== 'river') {
-      this.#dealNextStreet();
-      if (bettingPossible) break;
-    }
-
-    if (!bettingPossible) {
-      this.#showdown();
+      this.phase = 'runout';
       return;
     }
+
+    this.#dealNextStreet();
 
     this.currentBet = 0;
     this.minRaiseSize = this.bigBlind;
@@ -307,7 +300,42 @@ export class Hand {
       winners: [{ playerId: winner.id, amount: total }],
       pots: [{ amount: total, winners: [winner.id] }],
     };
+    this.#applyBounty();
     this.events.push({ type: 'win', playerId: winner.id, amount: total, reason: 'folds' });
+  }
+
+  // The 7-2 game: win any pot holding seven-deuce offsuit — bluffs included,
+  // that's the point — and everyone else dealt into the hand pays you a big
+  // blind, or whatever is left of a shorter stack. The bounty reveals the
+  // winning cards; showing the bluff is the price of collecting.
+  #applyBounty() {
+    if (!this.sevenDeuce) return;
+    const isSevenDeuce = (hole) =>
+      hole.length === 2 &&
+      hole[0].suit !== hole[1].suit &&
+      Math.min(hole[0].rank, hole[1].rank) === 2 &&
+      Math.max(hole[0].rank, hole[1].rank) === 7;
+    const wonIds = new Set(this.result.winners.filter((w) => w.amount > 0).map((w) => w.playerId));
+    const bounties = [];
+    for (const w of this.players) {
+      if (!wonIds.has(w.id) || !isSevenDeuce(w.hole)) continue;
+      const from = [];
+      for (const p of this.players) {
+        if (p === w) continue;
+        const amount = Math.min(this.bigBlind, p.stack);
+        if (amount <= 0) continue;
+        p.stack -= amount;
+        w.stack += amount;
+        from.push({ playerId: p.id, amount });
+      }
+      bounties.push({
+        playerId: w.id,
+        hole: w.hole.map(cardToString),
+        total: from.reduce((s, x) => s + x.amount, 0),
+        from,
+      });
+    }
+    if (bounties.length) this.result.bounties = bounties;
   }
 
   #showdown() {
@@ -343,27 +371,66 @@ export class Hand {
         hand: hands.get(p.id)?.name,
       })),
     };
+    this.#applyBounty();
     this.events.push({ type: 'showdown', result: this.result });
   }
 
-  // Deal the rest of the board twice from the same stub and settle each pot
-  // half per runout; the first board takes each pot's odd cent. Winner and
-  // hand names merge across runs for a single result the UI and stats read
-  // like any other showdown.
-  #runItTwice(remaining) {
-    while (this.street !== 'river') this.#dealNextStreet(1);
-    const board1 = [...this.board];
-    const second = this.deck.splice(0, remaining);
-    const board2 = [...board1.slice(0, board1.length - remaining), ...second];
-    this.secondBoard = board2;
-    this.events.push({
-      type: 'street',
-      street: 'river',
-      run: 2,
-      cards: second.map(cardToString),
-      board: board2.map(cardToString),
-    });
+  // The two all-in players each choose once or twice; any "once", or the
+  // manager's timeout, runs it once. Unanimous "twice" splits every pot.
+  respondRit(playerId, twice) {
+    if (this.phase !== 'ritOffer') throw new Error('No run-it-twice decision is open');
+    const p = this.players.find((x) => x.id === playerId && !x.folded);
+    if (!p) throw new Error('Only players in the hand can choose');
+    if (this.ritVotes.has(playerId)) return;
+    this.ritVotes.set(playerId, Boolean(twice));
+    this.events.push({ type: 'rit-vote', playerId, twice: Boolean(twice) });
+    if (!twice) return this.#startRunout(false);
+    if (this.#unfoldedPlayers().every((x) => this.ritVotes.has(x.id))) {
+      this.#startRunout(true);
+    }
+  }
 
+  resolveRitTimeout() {
+    if (this.phase === 'ritOffer') this.#startRunout(false);
+  }
+
+  #startRunout(twice) {
+    this.phase = 'runout';
+    this.ritTwice = twice;
+    this.events.push({ type: 'rit-result', twice });
+  }
+
+  // One paced tick of an all-in runout: the next street, then (running it
+  // twice) the second board, and finally the showdown on its own beat.
+  advanceRunout() {
+    if (this.phase !== 'runout') return false;
+    if (this.street !== 'river') {
+      this.#dealNextStreet(this.ritTwice ? 1 : undefined);
+      return true;
+    }
+    if (this.ritTwice && !this.secondBoard) {
+      const second = this.deck.splice(0, 5 - this.sharedCount);
+      this.secondBoard = [...this.board.slice(0, this.sharedCount), ...second];
+      this.events.push({
+        type: 'street',
+        street: 'river',
+        run: 2,
+        cards: second.map(cardToString),
+        board: this.secondBoard.map(cardToString),
+      });
+      return true;
+    }
+    if (this.ritTwice) this.#settleTwice();
+    else this.#showdown();
+    return true;
+  }
+
+  // Settle a dual runout: each pot pays half per board, the first board
+  // taking the odd cent, through the same side-pot distribution as any
+  // showdown.
+  #settleTwice() {
+    const board1 = [...this.board];
+    const board2 = this.secondBoard;
     const unfolded = this.#unfoldedPlayers();
     const evalOn = (board) => {
       const scores = new Map();
@@ -421,6 +488,7 @@ export class Hand {
         hand: bothNames(p.id),
       })),
     };
+    this.#applyBounty();
     this.events.push({ type: 'showdown', result: this.result });
   }
 
@@ -444,6 +512,14 @@ export class Hand {
       phase: this.phase,
       straddler: this.straddler,
       board: this.board.map(cardToString),
+      secondBoard: this.secondBoard ? this.secondBoard.map(cardToString) : null,
+      ritOffer:
+        this.phase === 'ritOffer'
+          ? {
+              players: this.#unfoldedPlayers().map((p) => p.id),
+              decided: [...this.ritVotes.keys()],
+            }
+          : null,
       pot: this.#totalPot(),
       currentBet: this.currentBet,
       actor: this.currentActorId(),

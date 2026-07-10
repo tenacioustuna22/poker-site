@@ -261,23 +261,45 @@ test('an armed straddle fires whenever that player is under the gun', () => {
   assert.equal(t.hand.straddler, null, 'cara never armed one');
 });
 
-test('run-it-twice preference is sticky and reaches a live hand', () => {
+test('a mid-hand leave holds the seat, and coming back reclaims it', () => {
   const t = makeTable();
   seatThree(t);
-  assert.throws(() => t.setRunTwice('nobody', true), /Not seated/);
-  t.setRunTwice('alice', true);
-
   t.startHand();
-  assert.equal(t.hand.players.find((p) => p.id === 'alice').runItTwice, true);
-  assert.equal(t.hand.players.find((p) => p.id === 'bob').runItTwice, false);
 
-  t.setRunTwice('bob', true);
-  assert.equal(
-    t.hand.players.find((p) => p.id === 'bob').runItTwice, true,
-    'mid-hand flip reaches the running hand'
-  );
+  // Bob heads for the lobby, then returns before the hand ends.
+  assert.equal(t.leave('bob'), null, 'mid-hand leave is deferred');
+  assert.equal(t.getSeat('bob').pendingLeave, true);
+  t.cancelLeave('bob');
+  assert.equal(t.getSeat('bob').pendingLeave, false);
+
   playCheckdown(t);
+  assert.ok(t.getSeat('bob'), 'bob kept the seat through the hand');
+  assert.equal(t.takeSettlements().length, 0, 'nothing was cashed out');
 
+  // Without coming back, the hand's end really does unseat them.
   t.startHand();
-  assert.equal(t.hand.players.find((p) => p.id === 'bob').runItTwice, true, 'sticky next hand');
+  t.leave('bob');
+  playCheckdown(t);
+  assert.equal(t.getSeat('bob'), null);
+  assert.equal(t.takeSettlements().length, 1);
+});
+
+test('a pending leave answers the run-it-twice offer with "once"', () => {
+  const t = makeTable();
+  t.sit(0, { userId: 'alice', nickname: 'Alice', chips: 2000 });
+  t.sit(1, { userId: 'bob', nickname: 'Bob', chips: 2000 });
+  t.startHand();
+
+  const actor = t.hand.currentActorId();
+  const other = actor === 'alice' ? 'bob' : 'alice';
+  t.act(actor, { type: 'raise', to: 2000 });
+  t.act(other, { type: 'call' });
+  assert.equal(t.hand.phase, 'ritOffer');
+
+  t.respondRit(actor, true);
+  t.leave(other);
+  assert.equal(t.hand.phase, 'runout', 'the leaver declined by leaving');
+  assert.equal(t.hand.ritTwice, false);
+  while (t.hand.phase === 'runout') t.advanceRunout();
+  assert.equal(t.hand.phase, 'complete');
 });

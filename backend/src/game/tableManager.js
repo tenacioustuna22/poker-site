@@ -6,8 +6,8 @@ import { log } from '../log.js';
 
 const DEFAULT_TABLES = [
   { name: 'Emerald Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
-  { name: 'Velvet Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
-  { name: 'Midnight Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
+  { name: 'Velvet Room', smallBlind: 25, bigBlind: 50, minBuyIn: 1000, maxBuyIn: 4000 },
+  { name: 'Midnight Room', smallBlind: 50, bigBlind: 100, minBuyIn: 2000, maxBuyIn: 8000 },
 ];
 
 // Stakes a player can open a game at, in chip cents (small blind).
@@ -19,17 +19,21 @@ const inviteCode = () =>
 
 export class TableManager {
   constructor({
-    actionTimeoutMs = 30000,
+    actionTimeoutMs = 15000,
     disconnectedTimeoutMs = 5000,
     nextHandDelayMs = 4000,
     timeBankMs = 60000,
-    timeBankChunkMs = 30000,
+    timeBankChunkMs = 15000,
+    ritOfferMs = 12000,
+    runoutStepMs = 900,
   } = {}) {
     this.actionTimeoutMs = actionTimeoutMs;
     this.disconnectedTimeoutMs = disconnectedTimeoutMs;
     this.nextHandDelayMs = nextHandDelayMs;
     this.timeBankMs = timeBankMs;
     this.timeBankChunkMs = timeBankChunkMs;
+    this.ritOfferMs = ritOfferMs;
+    this.runoutStepMs = runoutStepMs;
     this.timeBanks = new Map();
     this.tables = new Map();
     this.meta = new Map();
@@ -83,6 +87,7 @@ export class TableManager {
       minBuyIn: row.min_buy_in,
       maxBuyIn: row.max_buy_in,
       maxSeats: row.max_seats,
+      sevenDeuce: row.seven_deuce ?? false,
     });
     this.tables.set(row.id, table);
     this.meta.set(row.id, {
@@ -93,7 +98,7 @@ export class TableManager {
     return table;
   }
 
-  async createTable({ name, smallBlind, isPrivate, createdBy }) {
+  async createTable({ name, smallBlind, isPrivate, sevenDeuce, createdBy }) {
     const trimmed = (name ?? '').trim();
     if (trimmed.length < 3 || trimmed.length > 40) {
       throw new Error('Game name must be 3-40 characters');
@@ -109,6 +114,7 @@ export class TableManager {
       minBuyIn: bigBlind * 50,
       maxBuyIn: bigBlind * 200,
       isPrivate: Boolean(isPrivate),
+      sevenDeuce: Boolean(sevenDeuce),
       createdBy,
     };
     // Codes are unique in the DB; retry the freak collision.
@@ -169,6 +175,7 @@ export class TableManager {
       minBuyIn: t.minBuyIn,
       maxBuyIn: t.maxBuyIn,
       maxSeats: t.maxSeats,
+      sevenDeuce: t.sevenDeuce,
       players: t.seats.filter(Boolean).length,
       seats: t.seats.map((s) => s !== null),
       handRunning: t.handRunning(),
@@ -190,14 +197,24 @@ export class TableManager {
     const meta = this.meta.get(tableId);
     const table = this.#get(tableId);
     const clock = this.actionDeadlines.get(tableId);
+    const phase = table.hand?.phase;
     return {
       ...table.state(viewerId),
       isPrivate: meta?.isPrivate ?? false,
       inviteCode: meta?.isPrivate ? meta.inviteCode : null,
       isHost: meta?.createdBy != null && meta.createdBy === viewerId,
       acting:
-        clock && table.hand?.phase === 'acting'
-          ? { deadline: clock.deadline, total: clock.total, timeBank: clock.timeBank ?? false }
+        clock && (phase === 'acting' || phase === 'ritOffer')
+          ? {
+              deadline: clock.deadline,
+              total: clock.total,
+              timeBank: clock.timeBank ?? false,
+              bank:
+                phase === 'acting'
+                  ? this.timeBanks.get(this.#bankKey(tableId, table.hand.currentActorId())) ??
+                    this.timeBankMs
+                  : 0,
+            }
           : null,
     };
   }
@@ -296,10 +313,39 @@ export class TableManager {
     });
   }
 
-  setRunTwice(tableId, userId, on) {
+  respondRit(tableId, userId, twice) {
     const table = this.#get(tableId);
     return this.#run(tableId, async () => {
-      table.setRunTwice(userId, on);
+      table.respondRit(userId, twice);
+      await this.#postProcess(table);
+    });
+  }
+
+  // The +15s button: manual, deliberate, and finite — no automatic dipping.
+  useTimeBank(tableId, userId) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      if (table.hand?.phase !== 'acting' || table.hand.currentActorId() !== userId) {
+        throw new Error('Not your turn');
+      }
+      const key = this.#bankKey(tableId, userId);
+      const bank = this.timeBanks.get(key) ?? this.timeBankMs;
+      if (bank < this.timeBankChunkMs) throw new Error('No extra time left');
+      this.timeBanks.set(key, bank - this.timeBankChunkMs);
+      const clock = this.actionDeadlines.get(tableId);
+      const remaining = Math.max(0, (clock?.deadline ?? Date.now()) - Date.now());
+      this.#armTimers(table, true, remaining + this.timeBankChunkMs);
+      this.onChange?.(tableId);
+    });
+  }
+
+  // Re-entering the table page before the hand ends takes the seat off the
+  // leave path.
+  reclaimSeat(tableId, userId) {
+    const table = this.tables.get(tableId);
+    if (!table) return Promise.resolve();
+    return this.#run(tableId, async () => {
+      table.cancelLeave(userId);
       this.onChange?.(tableId);
     });
   }
@@ -351,10 +397,13 @@ export class TableManager {
     this.actionTimers.delete(table.id);
     this.actionDeadlines.delete(table.id);
 
-    if (table.hand && table.hand.phase === 'acting') {
+    const phase = table.hand?.phase;
+    if (phase === 'acting' || phase === 'ritOffer' || phase === 'runout') {
       clearTimeout(this.nextHandTimers.get(table.id));
       this.nextHandTimers.delete(table.id);
+    }
 
+    if (phase === 'acting') {
       const actorId = table.hand.currentActorId();
       const delay = usingBank
         ? bankDelay
@@ -369,20 +418,40 @@ export class TableManager {
       const timer = setTimeout(() => {
         this.#run(table.id, async () => {
           if (table.hand?.currentActorId() !== actorId) return;
-          // A connected player who runs out of time dips into their time
-          // bank before being auto-acted.
-          const bankKey = this.#bankKey(table.id, actorId);
-          const bank = this.timeBanks.get(bankKey) ?? this.timeBankMs;
-          if (!usingBank && bank > 0 && table.getSeat(actorId)?.connected) {
-            const extra = Math.min(bank, this.timeBankChunkMs);
-            this.timeBanks.set(bankKey, bank - extra);
-            this.#armTimers(table, true, extra);
-            this.onChange?.(table.id);
-            return;
-          }
           if (table.autoAct(actorId)) await this.#postProcess(table);
         }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'autoAct failed'));
       }, delay);
+      this.actionTimers.set(table.id, timer);
+      return;
+    }
+
+    if (phase === 'ritOffer') {
+      this.actionDeadlines.set(table.id, {
+        deadline: Date.now() + this.ritOfferMs,
+        total: this.ritOfferMs,
+        timeBank: false,
+      });
+      const timer = setTimeout(() => {
+        this.#run(table.id, async () => {
+          if (table.hand?.phase !== 'ritOffer') return;
+          table.resolveRitTimeout();
+          await this.#postProcess(table);
+        }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'rit timeout failed'));
+      }, this.ritOfferMs);
+      this.actionTimers.set(table.id, timer);
+      return;
+    }
+
+    // The suspense beat: each tick reveals the next street of an all-in
+    // runout (and the second board, and finally the showdown).
+    if (phase === 'runout') {
+      const timer = setTimeout(() => {
+        this.#run(table.id, async () => {
+          if (table.hand?.phase !== 'runout') return;
+          table.advanceRunout();
+          await this.#postProcess(table);
+        }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'runout step failed'));
+      }, this.runoutStepMs);
       this.actionTimers.set(table.id, timer);
       return;
     }

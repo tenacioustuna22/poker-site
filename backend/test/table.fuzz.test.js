@@ -38,8 +38,17 @@ test('fuzz: 300 multi-hand table sessions conserve chips through sits, leaves, a
       t.startHand();
 
       let safety = 300;
-      while (t.hand.phase === 'acting' && safety-- > 0) {
-        const actorId = t.hand.currentActorId();
+      while (t.hand.phase !== 'complete' && safety-- > 0) {
+        if (t.hand.phase === 'ritOffer') {
+          const pending = t.hand.players.filter((p) => !p.folded && !t.hand.ritVotes.has(p.id));
+          if (pending.length === 0 || randomInt(4) === 0) t.resolveRitTimeout();
+          else t.respondRit(pending[0].id, randomInt(2) === 0);
+          continue;
+        }
+        if (t.hand.phase === 'runout') {
+          t.advanceRunout();
+          continue;
+        }
 
         if (randomInt(12) === 0) {
           const seated = t.seats.filter(Boolean).map((s) => s.userId);
@@ -51,7 +60,7 @@ test('fuzz: 300 multi-hand table sessions conserve chips through sits, leaves, a
               onTable -= out.chips;
             }
           }
-          if (t.hand.phase !== 'acting') break;
+          if (t.hand.phase !== 'acting') continue;
         }
 
         const currentActor = t.hand.currentActorId();

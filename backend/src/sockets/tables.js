@@ -81,6 +81,7 @@ export function attachTableSockets(io, manager) {
     handle('table:join', async (tableId) => {
       await socket.join(room(tableId));
       await manager.setPresence(tableId, userId, true);
+      await manager.reclaimSeat(tableId, userId);
       // Spectators don't trigger a presence broadcast, so push one so
       // everyone's watcher count updates — and the ack state matches the
       // broadcast shape.
@@ -140,8 +141,12 @@ export function attachTableSockets(io, manager) {
       await manager.setStraddle(tableId, userId, Boolean(on));
     });
 
-    handle('table:runtwice', async (tableId, { on }) => {
-      await manager.setRunTwice(tableId, userId, Boolean(on));
+    handle('table:rit', async (tableId, { twice }) => {
+      await manager.respondRit(tableId, userId, Boolean(twice));
+    });
+
+    handle('table:time', async (tableId) => {
+      await manager.useTimeBank(tableId, userId);
     });
 
     handle('table:act', async (tableId, { action }) => {

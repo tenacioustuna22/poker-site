@@ -32,6 +32,7 @@ function CreateGameModal({ token, user, onClose }) {
   const [name, setName] = useState(`${user.username}'s game`);
   const [smallBlind, setSmallBlind] = useState(10);
   const [isPrivate, setIsPrivate] = useState(false);
+  const [sevenDeuce, setSevenDeuce] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -40,7 +41,7 @@ function CreateGameModal({ token, user, onClose }) {
     setError('');
     setBusy(true);
     try {
-      const { table } = await createTable(token, { name, smallBlind, isPrivate });
+      const { table } = await createTable(token, { name, smallBlind, isPrivate, sevenDeuce });
       navigate(`/table/${table.id}`);
     } catch (err) {
       setError(err.message);
@@ -104,6 +105,31 @@ function CreateGameModal({ token, user, onClose }) {
             {isPrivate
               ? 'Unlisted. Share the invite code shown at the table.'
               : 'Listed in the lobby for anyone to join.'}
+          </p>
+        </div>
+
+        <div className="field create__field">
+          <span className="field__label">7-2 game</span>
+          <div className="seg">
+            <button
+              type="button"
+              className={`seg__btn ${!sevenDeuce ? 'seg__btn--on' : ''}`}
+              onClick={() => setSevenDeuce(false)}
+            >
+              Off
+            </button>
+            <button
+              type="button"
+              className={`seg__btn ${sevenDeuce ? 'seg__btn--on' : ''}`}
+              onClick={() => setSevenDeuce(true)}
+            >
+              On
+            </button>
+          </div>
+          <p className="create__hint">
+            {sevenDeuce
+              ? 'Win a pot holding 7-2 offsuit — bluffs count — and everyone pays you a big blind.'
+              : 'No bounty for winning with 7-2 offsuit.'}
           </p>
         </div>
 
@@ -704,7 +730,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
             <Link key={t.id} to={`/table/${t.id}`} className="room-row">
               <span className="room-row__name">
                 {t.name}
-                <span className="room-row__code">NR{String(t.id).padStart(4, '0')}</span>
+                {t.sevenDeuce && <span className="room-row__code room-row__code--72">7-2 game</span>}
               </span>
               <span className="room-row__stake">{fmt(t.smallBlind)} / {fmt(t.bigBlind)}</span>
               <span className="room-row__buyin">{fmt(t.minBuyIn)} – {fmt(t.maxBuyIn)}</span>

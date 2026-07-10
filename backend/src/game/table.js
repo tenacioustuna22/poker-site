@@ -1,7 +1,7 @@
 import { Hand } from './hand.js';
 
 export class Table {
-  constructor({ id, name, smallBlind, bigBlind, minBuyIn, maxBuyIn, maxSeats = 8 }) {
+  constructor({ id, name, smallBlind, bigBlind, minBuyIn, maxBuyIn, maxSeats = 8, sevenDeuce = false }) {
     this.id = id;
     this.name = name;
     this.smallBlind = smallBlind;
@@ -9,6 +9,7 @@ export class Table {
     this.minBuyIn = minBuyIn;
     this.maxBuyIn = maxBuyIn;
     this.maxSeats = maxSeats;
+    this.sevenDeuce = Boolean(sevenDeuce);
     this.seats = Array(maxSeats).fill(null);
     this.button = -1;
     this.hand = null;
@@ -44,7 +45,6 @@ export class Table {
       connected: false,
       pendingLeave: false,
       straddleNext: false,
-      runTwiceNext: false,
     };
   }
 
@@ -65,7 +65,6 @@ export class Table {
       connected: true,
       pendingLeave: false,
       straddleNext: false,
-      runTwiceNext: false,
     };
   }
 
@@ -77,13 +76,28 @@ export class Table {
     seat.straddleNext = Boolean(on);
   }
 
-  // Also sticky. Mid-hand flips reach the live hand too, so agreeing in chat
-  // still counts right up until the all-in runout starts.
-  setRunTwice(userId, on) {
+  // Coming back to the table before the hand ends reclaims a seat that a
+  // mid-hand exit put on the leave path.
+  cancelLeave(userId) {
     const seat = this.seats[this.#seatOf(userId)];
-    if (!seat) throw new Error('Not seated at this table');
-    seat.runTwiceNext = Boolean(on);
-    if (this.handRunning()) this.hand.setRunItTwice(userId, on);
+    if (seat?.pendingLeave) seat.pendingLeave = false;
+  }
+
+  respondRit(userId, twice) {
+    if (!this.hand) throw new Error('No hand in progress');
+    this.hand.respondRit(userId, twice);
+    this.#afterEngineMoves();
+  }
+
+  resolveRitTimeout() {
+    this.hand?.resolveRitTimeout();
+    this.#afterEngineMoves();
+  }
+
+  advanceRunout() {
+    const moved = this.hand?.advanceRunout() ?? false;
+    this.#afterEngineMoves();
+    return moved;
   }
 
   addChips(userId, amount) {
@@ -160,7 +174,6 @@ export class Table {
     const players = eligible.map((i) => ({
       id: this.seats[i].userId,
       stack: this.seats[i].chips,
-      runItTwice: this.seats[i].runTwiceNext,
     }));
 
     let straddle = false;
@@ -175,6 +188,7 @@ export class Table {
       smallBlind: this.smallBlind,
       bigBlind: this.bigBlind,
       straddle,
+      sevenDeuce: this.sevenDeuce,
     });
 
     this.#afterEngineMoves();
@@ -210,6 +224,13 @@ export class Table {
       if (!seat?.pendingLeave) break;
       const legal = this.hand.legalActions(actorId);
       this.hand.act(actorId, legal.check ? { type: 'check' } : { type: 'fold' });
+    }
+    // A player on the leave path doesn't hold up the run-it-twice decision.
+    if (this.hand?.phase === 'ritOffer') {
+      for (const p of this.hand.players) {
+        if (p.folded || this.hand.ritVotes.has(p.id)) continue;
+        if (this.seats[this.#seatOf(p.id)]?.pendingLeave) this.hand.respondRit(p.id, false);
+      }
     }
     if (this.hand?.phase === 'complete') this.#applyHandResult();
   }
@@ -256,6 +277,7 @@ export class Table {
       bigBlind: this.bigBlind,
       minBuyIn: this.minBuyIn,
       maxBuyIn: this.maxBuyIn,
+      sevenDeuce: this.sevenDeuce,
       button: this.button,
       seats: this.seats.map((s) => {
         if (!s) return null;
@@ -268,7 +290,6 @@ export class Table {
           connected: s.connected,
           inHand: hp !== null && !hp.folded,
           straddleNext: s.straddleNext ?? false,
-          runTwiceNext: s.runTwiceNext ?? false,
         };
       }),
       hand: this.hand ? this.hand.getState(viewerId) : null,

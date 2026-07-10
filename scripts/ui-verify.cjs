@@ -170,16 +170,8 @@ async function sit(page, name) {
   await b.screenshot({ path: 'screenshots/table-chat.png' });
   await b.evaluate(() => document.querySelector('.chat__hide').click());
 
-  // Run it twice: both arm the standing toggle, then get all-in preflop —
-  // the engine must deal two boards and settle half the pot on each.
-  for (const p of [a, b]) {
-    await p.bringToFront();
-    await p.evaluate(() => {
-      const btn = [...document.querySelectorAll('.tbl__mini')].find((x) => x.textContent === 'Run twice');
-      if (!btn.classList.contains('tbl__mini--on')) btn.click();
-    });
-  }
-  await sleep(600);
+  // Run it twice: the all-in prompts both players live; both choose twice,
+  // the board runs out street by street, and two boards land on the felt.
   let ritActor = null;
   const ritDeadline = Date.now() + 15000;
   while (!ritActor && Date.now() < ritDeadline) {
@@ -195,10 +187,24 @@ async function sit(page, name) {
   await ritActor.bringToFront();
   await ritActor.evaluate(() => document.querySelector('.dock__allin').click());
   await clickByText(ritActor, '.dock__actions .act', 'Raise to');
-  await waitFor(ritActor, '.oval__board--twice2', 8000);
-  await sleep(1200);
+
+  for (const p of [ritActor, ritWaiter]) {
+    await p.bringToFront();
+    const deadline = Date.now() + 8000;
+    let clicked = false;
+    while (!clicked && Date.now() < deadline) {
+      clicked = await clickByText(p, '.dock__actions .act', 'Run it twice');
+      if (!clicked) await sleep(200);
+    }
+    if (!clicked) throw new Error('Run-it-twice prompt never appeared');
+  }
+  console.log('both players chose to run it twice');
+  await ritActor.bringToFront();
+  await waitFor(ritActor, '.oval__board--twice2', 15000);
+  await waitFor(ritActor, '.oval__result', 8000);
+  await sleep(600);
   await ritActor.screenshot({ path: 'screenshots/run-twice.png' });
-  console.log('PASS: unanimous all-in ran it twice — two boards on the felt; saved run-twice.png');
+  console.log('PASS: all-in offered the choice, ran twice — two boards on the felt; saved run-twice.png');
 
   for (const [p, name] of [[b, 'B'], [a, 'A']]) {
     await p.bringToFront();

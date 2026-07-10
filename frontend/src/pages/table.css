@@ -39,6 +39,9 @@
   text-decoration: none;
   padding: 0.35rem 0.6rem;
   border-radius: 8px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
 }
 .tbl__back:hover { background: rgba(184, 145, 47, 0.1); }
 .tbl__back:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
@@ -127,7 +130,7 @@
 .oval__pot {
   position: absolute;
   left: 50%;
-  top: 24%;
+  top: 21%;
   transform: translate(-50%, -50%);
   display: flex;
   align-items: baseline;
@@ -165,8 +168,8 @@
   display: flex;
   gap: 0.45rem;
 }
-.oval__board--twice1 { top: 40%; }
-.oval__board--twice2 { top: 53%; }
+.oval__board--twice1 { top: 34%; }
+.oval__board--twice2 { top: 51%; }
 .oval__board-card {
   animation: board-deal 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
@@ -192,7 +195,7 @@
 .oval__result {
   position: absolute;
   left: 50%;
-  top: 66%;
+  top: 67%;
   transform: translate(-50%, -50%);
   background: var(--card);
   color: var(--ink);
@@ -217,6 +220,7 @@
   margin: 0.15rem 0;
 }
 .oval__result-line b { font-family: var(--font-display); letter-spacing: -0.01em; }
+.oval__result-line--bounty { font-size: 0.82rem; color: #7a5c14; }
 
 .oval__bet {
   position: absolute;
@@ -492,8 +496,8 @@
   position: relative;
   display: inline-flex;
   flex-direction: column;
-  width: 30px;
-  height: 42px;
+  width: 34px;
+  height: 47px;
   border-radius: 5px;
   background: var(--card);
   color: var(--ink);
@@ -504,25 +508,25 @@
 .pcard b {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   line-height: 1;
 }
 .pcard i {
   font-style: normal;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   line-height: 1;
   margin-top: auto;
   align-self: flex-end;
 }
 .pcard--red { color: #B23B2E; }
 .pcard--big {
-  width: 46px;
-  height: 64px;
+  width: 54px;
+  height: 75px;
   border-radius: 7px;
-  padding: 4px 5px;
+  padding: 4px 6px;
 }
-.pcard--big b { font-size: 1.05rem; }
-.pcard--big i { font-size: 1.3rem; }
+.pcard--big b { font-size: 1.2rem; }
+.pcard--big i { font-size: 1.5rem; }
 
 .pcard--back {
   background:
@@ -534,7 +538,7 @@
 .tbl__myCards {
   position: absolute;
   left: 50%;
-  top: 88%;
+  top: 92%;
   transform: translate(-50%, -100%);
   display: flex;
   gap: 0.3rem;
@@ -621,10 +625,10 @@
 .act {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.98rem;
+  font-size: 1.08rem;
   letter-spacing: -0.01em;
   border-radius: 12px;
-  padding: 0.85rem 1.6rem;
+  padding: 1rem 1.9rem;
   cursor: pointer;
   border: 0;
   transition: filter 0.18s, transform 0.05s;
@@ -688,6 +692,20 @@
 }
 .dock__allin:hover { background: rgba(184, 145, 47, 0.12); }
 .dock__allin:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+.dock__time {
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: var(--brass-bright);
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  padding: 0.5rem 0.7rem;
+  cursor: pointer;
+}
+.dock__time:hover { background: rgba(184, 145, 47, 0.12); }
+.dock__time:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
 
 /* ---------- Toast & modal ---------- */
 .tbl__toast {
@@ -903,19 +921,19 @@
   .seat__take { font-size: 0.68rem; padding: 0.4rem 0.7rem; }
   .seat--open .seat__openLabel { font-size: 0.54rem; padding: 0.35rem 0.6rem; }
 
-  .pcard { width: 24px; height: 34px; }
-  .pcard b { font-size: 0.6rem; }
-  .pcard i { font-size: 0.7rem; }
-  .pcard--big { width: 40px; height: 56px; }
-  .pcard--big b { font-size: 0.9rem; }
-  .pcard--big i { font-size: 1.1rem; }
+  .pcard { width: 27px; height: 38px; }
+  .pcard b { font-size: 0.66rem; }
+  .pcard i { font-size: 0.78rem; }
+  .pcard--big { width: 46px; height: 64px; }
+  .pcard--big b { font-size: 1.05rem; }
+  .pcard--big i { font-size: 1.3rem; }
   .tbl__myCards { top: 90%; }
   .tbl__myHand { top: 93%; margin-top: 0; font-size: 0.56rem; }
   .seat__tag { white-space: nowrap; }
 
   .tbl__dock { min-height: 0; padding: 0.6rem 0.75rem 0.85rem; }
   .dock__actions { width: 100%; gap: 0.5rem; }
-  .dock__actions .act { flex: 1 1 auto; padding: 0.85rem 0.5rem; font-size: 0.92rem; }
+  .dock__actions .act { flex: 1 1 auto; padding: 1rem 0.6rem; font-size: 1rem; }
   .dock__clock { flex: none; padding: 0.7rem 0.45rem; min-width: 2.7rem; font-size: 0.85rem; }
   .dock__raise { flex: 1 1 100%; min-width: 0; }
 
