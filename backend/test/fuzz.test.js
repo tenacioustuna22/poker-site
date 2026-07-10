@@ -21,7 +21,7 @@ test('fuzz: 3000 random hands preserve chips and always complete', () => {
     const numPlayers = 2 + randomInt(7);
     const players = [];
     for (let p = 0; p < numPlayers; p++) {
-      players.push({ id: `p${p}`, stack: 20 + randomInt(3000) });
+      players.push({ id: `p${p}`, stack: 20 + randomInt(3000), runItTwice: randomInt(2) === 0 });
     }
     const totalBefore = players.reduce((s, p) => s + p.stack, 0);
     const button = randomInt(numPlayers);

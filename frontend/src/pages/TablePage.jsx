@@ -528,6 +528,15 @@ export default function TablePage({ token, user, onUser }) {
                 Straddle
               </button>
               <button
+                type="button"
+                className={`tbl__mini ${st.seats[mySeatIdx].runTwiceNext ? 'tbl__mini--on' : ''}`}
+                aria-pressed={st.seats[mySeatIdx].runTwiceNext}
+                title="When everyone left in an all-in pot has this on, the rest of the board is dealt twice — half the pot rides on each"
+                onClick={() => send('table:runtwice', { on: !st.seats[mySeatIdx].runTwiceNext })}
+              >
+                Run twice
+              </button>
+              <button
               type="button"
               className="tbl__mini"
               onClick={() => { setModalError(''); setTopUpOpen(true); }}
@@ -568,7 +577,7 @@ export default function TablePage({ token, user, onUser }) {
                 <span className="oval__pot-label">Pot</span>
                 <span className="oval__pot-amount">{fmt(hand.pot)}</span>
               </div>
-              <div className="oval__board">
+              <div className={`oval__board ${result?.boards ? 'oval__board--twice1' : ''}`}>
                 {board.map((c, i) => (
                   <span
                     className="oval__board-card"
@@ -579,6 +588,19 @@ export default function TablePage({ token, user, onUser }) {
                   </span>
                 ))}
               </div>
+              {result?.boards && (
+                <div className="oval__board oval__board--twice2">
+                  {result.boards[1].map((c, i) => (
+                    <span
+                      className="oval__board-card"
+                      key={`r2-${c}-${i}`}
+                      style={{ animationDelay: `${i * 140}ms` }}
+                    >
+                      <PlayingCard code={c} big />
+                    </span>
+                  ))}
+                </div>
+              )}
             </>
           )}
 
@@ -590,6 +612,7 @@ export default function TablePage({ token, user, onUser }) {
 
           {result && (
             <div className="oval__result" role="status">
+              {result.ranTwice && <p className="oval__result-tag">Ran it twice</p>}
               {result.winners.map((w) => (
                 <p key={w.playerId} className="oval__result-line">
                   <b>{nickname(w.playerId)}</b> wins {fmt(w.amount)}

@@ -165,6 +165,8 @@
   display: flex;
   gap: 0.45rem;
 }
+.oval__board--twice1 { top: 40%; }
+.oval__board--twice2 { top: 53%; }
 .oval__board-card {
   animation: board-deal 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
@@ -200,6 +202,15 @@
   animation: deal-in 0.28s ease both;
   text-align: center;
   max-width: 74%;
+}
+.oval__result-tag {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--brass);
+  text-align: center;
+  margin: 0 0 0.15rem;
 }
 .oval__result-line {
   font-size: 0.9rem;

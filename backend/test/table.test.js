@@ -260,3 +260,24 @@ test('an armed straddle fires whenever that player is under the gun', () => {
   t.startHand();
   assert.equal(t.hand.straddler, null, 'cara never armed one');
 });
+
+test('run-it-twice preference is sticky and reaches a live hand', () => {
+  const t = makeTable();
+  seatThree(t);
+  assert.throws(() => t.setRunTwice('nobody', true), /Not seated/);
+  t.setRunTwice('alice', true);
+
+  t.startHand();
+  assert.equal(t.hand.players.find((p) => p.id === 'alice').runItTwice, true);
+  assert.equal(t.hand.players.find((p) => p.id === 'bob').runItTwice, false);
+
+  t.setRunTwice('bob', true);
+  assert.equal(
+    t.hand.players.find((p) => p.id === 'bob').runItTwice, true,
+    'mid-hand flip reaches the running hand'
+  );
+  playCheckdown(t);
+
+  t.startHand();
+  assert.equal(t.hand.players.find((p) => p.id === 'bob').runItTwice, true, 'sticky next hand');
+});

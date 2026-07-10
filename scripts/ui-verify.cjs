@@ -170,6 +170,35 @@ async function sit(page, name) {
   await b.screenshot({ path: 'screenshots/table-chat.png' });
   await b.evaluate(() => document.querySelector('.chat__hide').click());
 
+  // Run it twice: both arm the standing toggle, then get all-in preflop —
+  // the engine must deal two boards and settle half the pot on each.
+  for (const p of [a, b]) {
+    await p.bringToFront();
+    await p.evaluate(() =>
+      [...document.querySelectorAll('.tbl__mini')].find((x) => x.textContent === 'Run twice').click()
+    );
+  }
+  await sleep(600);
+  let ritActor = null;
+  const ritDeadline = Date.now() + 15000;
+  while (!ritActor && Date.now() < ritDeadline) {
+    if (await a.$('.dock__actions')) ritActor = a;
+    else if (await b.$('.dock__actions')) ritActor = b;
+    else await sleep(200);
+  }
+  if (!ritActor) throw new Error('Timed out waiting for a hand for the run-twice check');
+  const ritWaiter = ritActor === a ? b : a;
+  await ritWaiter.bringToFront();
+  await waitFor(ritWaiter, '.preselect__btn');
+  await clickByText(ritWaiter, '.preselect__btn', 'Call any');
+  await ritActor.bringToFront();
+  await ritActor.evaluate(() => document.querySelector('.dock__allin').click());
+  await clickByText(ritActor, '.dock__actions .act', 'Raise to');
+  await waitFor(ritActor, '.oval__board--twice2', 8000);
+  await sleep(1200);
+  await ritActor.screenshot({ path: 'screenshots/run-twice.png' });
+  console.log('PASS: unanimous all-in ran it twice — two boards on the felt; saved run-twice.png');
+
   for (const [p, name] of [[b, 'B'], [a, 'A']]) {
     await p.bringToFront();
     await clickByText(p, '.tbl__mini--leave', 'Leave table');

@@ -25,6 +25,7 @@ export class Hand {
       folded: false,
       allIn: false,
       needsAction: false,
+      runItTwice: Boolean(p.runItTwice),
     }));
     this.button = button;
     this.smallBlind = smallBlind;
@@ -224,6 +225,13 @@ export class Hand {
     if (this.actor === -1) this.#finishStreet();
   }
 
+  // A standing preference, not a mid-all-in negotiation: it can be flipped
+  // any time before the runout starts, and only a unanimous field runs twice.
+  setRunItTwice(playerId, on) {
+    const p = this.players.find((x) => x.id === playerId);
+    if (p && this.phase === 'acting') p.runItTwice = Boolean(on);
+  }
+
   #finishStreet() {
     if (this.street === 'river') {
       this.#showdown();
@@ -231,6 +239,20 @@ export class Hand {
     }
 
     const bettingPossible = this.#activePlayers().length > 1;
+
+    if (!bettingPossible) {
+      const unfolded = this.#unfoldedPlayers();
+      const remaining = 5 - this.board.length;
+      if (
+        unfolded.length >= 2 &&
+        remaining > 0 &&
+        unfolded.every((p) => p.runItTwice) &&
+        this.deck.length >= remaining * 2
+      ) {
+        this.#runItTwice(remaining);
+        return;
+      }
+    }
     const order = ['preflop', 'flop', 'turn', 'river'];
     let idx = order.indexOf(this.street);
 
@@ -317,6 +339,89 @@ export class Hand {
         playerId: p.id,
         hole: p.hole.map(cardToString),
         hand: hands.get(p.id)?.name,
+      })),
+    };
+    this.events.push({ type: 'showdown', result: this.result });
+  }
+
+  // Deal the rest of the board twice from the same stub and settle each pot
+  // half per runout; the first board takes each pot's odd cent. Winner and
+  // hand names merge across runs for a single result the UI and stats read
+  // like any other showdown.
+  #runItTwice(remaining) {
+    const order = ['preflop', 'flop', 'turn', 'river'];
+    while (this.street !== 'river') {
+      this.street = order[order.indexOf(this.street) + 1];
+      const dealt = this.deck.splice(0, STREET_DEALS[this.street]);
+      this.board.push(...dealt);
+      this.events.push({
+        type: 'street',
+        street: this.street,
+        run: 1,
+        cards: dealt.map(cardToString),
+        board: this.board.map(cardToString),
+      });
+    }
+    const board1 = [...this.board];
+    const second = this.deck.splice(0, remaining);
+    const board2 = [...board1.slice(0, board1.length - remaining), ...second];
+    this.events.push({
+      type: 'street',
+      street: 'river',
+      run: 2,
+      cards: second.map(cardToString),
+      board: board2.map(cardToString),
+    });
+
+    const unfolded = this.#unfoldedPlayers();
+    const evalOn = (board) => {
+      const scores = new Map();
+      const hands = new Map();
+      for (const p of unfolded) {
+        const e = evaluateHand([...p.hole, ...board]);
+        scores.set(p.id, e.score);
+        hands.set(p.id, e);
+      }
+      return { scores, hands };
+    };
+    const r1 = evalOn(board1);
+    const r2 = evalOn(board2);
+
+    const pots = buildPots(this.players);
+    const fromButton = this.#orderFromButton();
+    const dA = distributePots(pots.map((p) => ({ ...p, amount: Math.ceil(p.amount / 2) })), r1.scores, fromButton);
+    const dB = distributePots(pots.map((p) => ({ ...p, amount: Math.floor(p.amount / 2) })), r2.scores, fromButton);
+
+    const totals = new Map();
+    for (const [id, amt] of dA.winnings) totals.set(id, (totals.get(id) ?? 0) + amt);
+    for (const [id, amt] of dB.winnings) totals.set(id, (totals.get(id) ?? 0) + amt);
+    for (const p of this.players) {
+      const won = totals.get(p.id);
+      if (won) p.stack += won;
+    }
+
+    const bothNames = (id) => {
+      const a = r1.hands.get(id)?.name;
+      const b = r2.hands.get(id)?.name;
+      return a === b ? a : `${a} / ${b}`;
+    };
+
+    this.phase = 'complete';
+    this.result = {
+      reason: 'showdown',
+      ranTwice: true,
+      board: board1.map(cardToString),
+      boards: [board1.map(cardToString), board2.map(cardToString)],
+      winners: [...totals.entries()].map(([playerId, amount]) => ({
+        playerId,
+        amount,
+        hand: bothNames(playerId),
+      })),
+      pots: [...dA.potResults, ...dB.potResults],
+      showdown: unfolded.map((p) => ({
+        playerId: p.id,
+        hole: p.hole.map(cardToString),
+        hand: bothNames(p.id),
       })),
     };
     this.events.push({ type: 'showdown', result: this.result });

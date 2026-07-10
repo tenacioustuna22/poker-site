@@ -140,6 +140,10 @@ export function attachTableSockets(io, manager) {
       await manager.setStraddle(tableId, userId, Boolean(on));
     });
 
+    handle('table:runtwice', async (tableId, { on }) => {
+      await manager.setRunTwice(tableId, userId, Boolean(on));
+    });
+
     handle('table:act', async (tableId, { action }) => {
       if (action && action.to !== undefined) action = { ...action, to: Number(action.to) };
       await manager.act(tableId, userId, action);

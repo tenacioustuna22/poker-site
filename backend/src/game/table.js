@@ -44,6 +44,7 @@ export class Table {
       connected: false,
       pendingLeave: false,
       straddleNext: false,
+      runTwiceNext: false,
     };
   }
 
@@ -64,6 +65,7 @@ export class Table {
       connected: true,
       pendingLeave: false,
       straddleNext: false,
+      runTwiceNext: false,
     };
   }
 
@@ -73,6 +75,15 @@ export class Table {
     const seat = this.seats[this.#seatOf(userId)];
     if (!seat) throw new Error('Not seated at this table');
     seat.straddleNext = Boolean(on);
+  }
+
+  // Also sticky. Mid-hand flips reach the live hand too, so agreeing in chat
+  // still counts right up until the all-in runout starts.
+  setRunTwice(userId, on) {
+    const seat = this.seats[this.#seatOf(userId)];
+    if (!seat) throw new Error('Not seated at this table');
+    seat.runTwiceNext = Boolean(on);
+    if (this.handRunning()) this.hand.setRunItTwice(userId, on);
   }
 
   addChips(userId, amount) {
@@ -149,6 +160,7 @@ export class Table {
     const players = eligible.map((i) => ({
       id: this.seats[i].userId,
       stack: this.seats[i].chips,
+      runItTwice: this.seats[i].runTwiceNext,
     }));
 
     let straddle = false;
@@ -256,6 +268,7 @@ export class Table {
           connected: s.connected,
           inHand: hp !== null && !hp.folded,
           straddleNext: s.straddleNext ?? false,
+          runTwiceNext: s.runTwiceNext ?? false,
         };
       }),
       hand: this.hand ? this.hand.getState(viewerId) : null,

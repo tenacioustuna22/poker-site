@@ -386,3 +386,102 @@ test('straddle: chips conserved through a straddled all-in showdown', () => {
   assert.equal(h.phase, 'complete');
   assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 8000);
 });
+
+test('run it twice: unanimous all-in deals two boards and splits the pot', () => {
+  // Heads-up deal order is BB first: b=KK, a=AA. Board 1 bricks (aces hold),
+  // board 2 brings a king (trips take it).
+  const deck = rig('Ks As Kd Ad  2c 7d 9h Jc 4s  Kc 5h 6s 8c 2s');
+  const players = [
+    { id: 'a', stack: 200, runItTwice: true },
+    { id: 'b', stack: 200, runItTwice: true },
+  ];
+  const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck });
+  h.act('a', { type: 'raise', to: 200 });
+  h.act('b', { type: 'call' });
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.result.ranTwice, true);
+  assert.equal(h.result.boards.length, 2);
+  assert.notDeepEqual(h.result.boards[0], h.result.boards[1]);
+  assert.equal(stack(h, 'a'), 200, 'aces take the first board');
+  assert.equal(stack(h, 'b'), 200, 'kings spike the second');
+  assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 400);
+  assert.equal(h.result.pots.reduce((s, p) => s + p.amount, 0), 400);
+});
+
+test('run it twice needs everyone still in the pot opted in', () => {
+  const deck = rig('Ks As Kd Ad  2c 7d 9h Jc 4s');
+  const players = [
+    { id: 'a', stack: 200, runItTwice: true },
+    { id: 'b', stack: 200 },
+  ];
+  const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck });
+  h.act('a', { type: 'raise', to: 200 });
+  h.act('b', { type: 'call' });
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.result.ranTwice, undefined);
+  assert.equal(h.result.boards, undefined);
+  assert.equal(stack(h, 'a'), 400);
+});
+
+test('run it twice: odd pot gives the extra cent to the first board', () => {
+  // btn limps 5 then folds to the all-ins, leaving a 203 pot between sb (AA)
+  // and bb (KK). First board bricks: sb takes ceil(203/2)=102, bb takes 101.
+  const deck = rig('As Ks 2h Ad Kd 7d  3c 8d 9h Jc 4s  Kc 5h 6s 8c 2s');
+  const players = [
+    { id: 'btn', stack: 500 },
+    { id: 'sb', stack: 99, runItTwice: true },
+    { id: 'bb', stack: 99, runItTwice: true },
+  ];
+  const h = new Hand({ players, button: 0, smallBlind: 1, bigBlind: 2, deck });
+  h.act('btn', { type: 'raise', to: 5 });
+  h.act('sb', { type: 'raise', to: 99 });
+  h.act('bb', { type: 'call' });
+  h.act('btn', { type: 'fold' });
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.result.ranTwice, true);
+  assert.equal(stack(h, 'sb'), 102);
+  assert.equal(stack(h, 'bb'), 101);
+  assert.equal(stack(h, 'btn'), 495);
+  assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 698);
+  const bbShow = h.result.showdown.find((s) => s.playerId === 'bb');
+  assert.ok(bbShow.hand.includes(' / '), 'different hands per run are both named');
+});
+
+test('an all-in called on the river runs once — nothing left to deal twice', () => {
+  const deck = rig('Ks As Kd Ad  2c 7d 9h  Jc  4s');
+  const players = [
+    { id: 'a', stack: 200, runItTwice: true },
+    { id: 'b', stack: 200, runItTwice: true },
+  ];
+  const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck });
+  h.act('a', { type: 'call' });
+  h.act('b', { type: 'check' });
+  for (const _ of ['flop', 'turn']) {
+    h.act('b', { type: 'check' });
+    h.act('a', { type: 'check' });
+  }
+  h.act('b', { type: 'raise', to: 180 });
+  h.act('a', { type: 'call' });
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.result.ranTwice, undefined);
+  assert.equal(h.result.board.length, 5);
+  assert.equal(stack(h, 'a'), 400);
+});
+
+test('run it twice from a mid-hand flip shares the dealt prefix', () => {
+  const deck = rig('Ks As Kd Ad  2c 7d 9h  Jc 4s  8c 2s');
+  const players = [
+    { id: 'a', stack: 500, runItTwice: true },
+    { id: 'b', stack: 500 },
+  ];
+  const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck });
+  h.act('a', { type: 'call' });
+  h.act('b', { type: 'check' });
+  h.setRunItTwice('b', true);
+  h.act('b', { type: 'raise', to: 480 });
+  h.act('a', { type: 'call' });
+  assert.equal(h.result.ranTwice, true);
+  assert.deepEqual(h.result.boards[0].slice(0, 3), h.result.boards[1].slice(0, 3), 'flop is shared');
+  assert.notDeepEqual(h.result.boards[0].slice(3), h.result.boards[1].slice(3));
+  assert.equal(stack(h, 'a'), 1000, 'aces hold on both runouts');
+});
