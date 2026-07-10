@@ -288,6 +288,14 @@ export class TableManager {
     });
   }
 
+  setStraddle(tableId, userId, on) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      table.setStraddle(userId, on);
+      this.onChange?.(tableId);
+    });
+  }
+
   setPresence(tableId, userId, connected) {
     const table = this.tables.get(tableId);
     if (!table) return Promise.resolve();

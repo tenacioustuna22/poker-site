@@ -112,6 +112,16 @@ async function sit(page, name) {
   await a.screenshot({ path: 'screenshots/table-seated.png' });
   console.log('saved table-seated.png (pre-hand)');
 
+  // Straddle toggle round-trips through the server (it only fires 3-handed,
+  // which the engine tests cover; here we check the armed state renders).
+  const straddleBtn = () =>
+    [...document.querySelectorAll('.tbl__mini')].find((x) => x.textContent === 'Straddle');
+  await a.evaluate(`(${straddleBtn})().click()`);
+  await sleep(500);
+  const straddleArmed = await a.evaluate(`(${straddleBtn})().classList.contains('tbl__mini--on')`);
+  console.log(straddleArmed ? 'PASS: straddle toggle arms and reflects server state' : 'FAIL: straddle toggle');
+  await a.evaluate(`(${straddleBtn})().click()`);
+
   // Wait for whichever player actually gets the turn (a hand may already be
   // mid-flight if a previous run left players seated).
   let actorPage = null;

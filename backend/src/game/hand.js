@@ -5,7 +5,7 @@ import { buildPots, distributePots } from './pots.js';
 const STREET_DEALS = { flop: 3, turn: 1, river: 1 };
 
 export class Hand {
-  constructor({ players, button, smallBlind, bigBlind, deck }) {
+  constructor({ players, button, smallBlind, bigBlind, deck, straddle = false }) {
     if (players.length < 2) throw new Error('A hand needs at least 2 players');
     for (const p of players) {
       if (!Number.isInteger(p.stack) || p.stack <= 0) {
@@ -40,11 +40,12 @@ export class Hand {
     this.minRaiseSize = bigBlind;
     this.actedSinceFullRaise = new Set();
     this.actor = -1;
+    this.straddler = null;
 
-    this.#start();
+    this.#start(straddle);
   }
 
-  #start() {
+  #start(straddle) {
     const n = this.players.length;
     const sbIdx = n === 2 ? this.button : (this.button + 1) % n;
     const bbIdx = (sbIdx + 1) % n;
@@ -52,6 +53,20 @@ export class Hand {
     this.#postBlind(sbIdx, this.smallBlind, 'small blind');
     this.#postBlind(bbIdx, this.bigBlind, 'big blind');
     this.currentBet = this.bigBlind;
+
+    // A live straddle is a third blind of 2×BB from under the gun: action
+    // opens on the next player and the straddler keeps the option, exactly
+    // like the BB does in an unstraddled pot. Requires a full straddle —
+    // short stacks and heads-up pots play normally.
+    let lastToAct = bbIdx;
+    const utgIdx = (bbIdx + 1) % n;
+    if (straddle && n >= 3 && this.players[utgIdx].stack >= this.bigBlind * 2) {
+      this.#postBlind(utgIdx, this.bigBlind * 2, 'straddle');
+      this.straddler = this.players[utgIdx].id;
+      this.currentBet = this.bigBlind * 2;
+      this.minRaiseSize = this.bigBlind * 2;
+      lastToAct = utgIdx;
+    }
 
     for (let i = 0; i < n; i++) {
       const seat = (bbIdx + 1 + i) % n;
@@ -66,7 +81,7 @@ export class Hand {
       }
     }
 
-    this.actor = this.#nextActor(bbIdx);
+    this.actor = this.#nextActor(lastToAct);
     if (this.actor === -1) this.#finishStreet();
   }
 
@@ -320,6 +335,7 @@ export class Hand {
           : null,
       street: this.street,
       phase: this.phase,
+      straddler: this.straddler,
       board: this.board.map(cardToString),
       pot: this.#totalPot(),
       currentBet: this.currentBet,

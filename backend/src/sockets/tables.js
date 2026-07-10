@@ -136,6 +136,10 @@ export function attachTableSockets(io, manager) {
       return result;
     });
 
+    handle('table:straddle', async (tableId, { on }) => {
+      await manager.setStraddle(tableId, userId, Boolean(on));
+    });
+
     handle('table:act', async (tableId, { action }) => {
       if (action && action.to !== undefined) action = { ...action, to: Number(action.to) };
       await manager.act(tableId, userId, action);

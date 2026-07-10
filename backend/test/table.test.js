@@ -241,3 +241,22 @@ test('multiple consecutive leavers auto-fold in a chain', () => {
   const settlements = t.takeSettlements();
   assert.equal(settlements.length, 2);
 });
+
+test('an armed straddle fires whenever that player is under the gun', () => {
+  const t = makeTable();
+  seatThree(t);
+  assert.throws(() => t.setStraddle('nobody', true), /Not seated/);
+  t.setStraddle('alice', true);
+  t.setStraddle('bob', true);
+
+  t.startHand();
+  assert.equal(t.hand.straddler, 'alice', '3-handed, the button is UTG');
+  playCheckdown(t);
+
+  t.startHand();
+  assert.equal(t.hand.straddler, 'bob', 'sticky: fires again on the next orbit');
+  playCheckdown(t);
+
+  t.startHand();
+  assert.equal(t.hand.straddler, null, 'cara never armed one');
+});

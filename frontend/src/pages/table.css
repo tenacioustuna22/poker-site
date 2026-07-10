@@ -77,6 +77,11 @@
 .tbl__mini:disabled { opacity: 0.45; cursor: default; }
 .tbl__mini:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
 .tbl__mini--leave { color: #E5A79B; }
+.tbl__mini--on {
+  color: #21190a;
+  background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+  border-color: transparent;
+}
 
 /* ---------- Felt & oval ---------- */
 .tbl__felt-area {
@@ -440,6 +445,7 @@
   padding: 0.12rem 0.5rem;
 }
 .seat__tag--allin { color: var(--clay); }
+.seat__tag--straddle { color: var(--brass-bright); }
 
 .seat--open .seat__openLabel {
   font-family: var(--font-mono);

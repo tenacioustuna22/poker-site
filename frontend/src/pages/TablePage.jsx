@@ -96,7 +96,7 @@ function PlayerModal({ seat, note, canKick, chatMuted, busy, error, onSaveNote, 
   );
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect }) {
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect, isStraddler }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -167,6 +167,9 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
       {seat.sittingOut && <span className="seat__tag">Sitting out</span>}
       {!seat.connected && !seat.sittingOut && <span className="seat__tag">Away</span>}
       {handPlayer?.allIn && !folded && <span className="seat__tag seat__tag--allin">All-in</span>}
+      {isStraddler && !folded && !handPlayer?.allIn && (
+        <span className="seat__tag seat__tag--straddle">Straddle</span>
+      )}
     </div>
   );
 }
@@ -516,6 +519,15 @@ export default function TablePage({ token, user, onUser }) {
           {seated && (
             <>
               <button
+                type="button"
+                className={`tbl__mini ${st.seats[mySeatIdx].straddleNext ? 'tbl__mini--on' : ''}`}
+                aria-pressed={st.seats[mySeatIdx].straddleNext}
+                title="Post a live straddle (2× the big blind) whenever you're under the gun"
+                onClick={() => send('table:straddle', { on: !st.seats[mySeatIdx].straddleNext })}
+              >
+                Straddle
+              </button>
+              <button
               type="button"
               className="tbl__mini"
               onClick={() => { setModalError(''); setTopUpOpen(true); }}
@@ -628,6 +640,9 @@ export default function TablePage({ token, user, onUser }) {
               canTake={!seated}
               dealOrder={(i - rot + n) % n}
               timerPct={timerPct}
+              isStraddler={Boolean(
+                handRunning && hand.street === 'preflop' && seat && hand.straddler === seat.userId
+              )}
               hasNote={seat ? Boolean(notes[seat.userId]) : false}
               onInspect={seat ? () => { setInspectError(''); setInspect(seat.userId); } : undefined}
               onTake={() => { setModalError(''); setBuySeat(i); }}

@@ -26,7 +26,7 @@ test('fuzz: 3000 random hands preserve chips and always complete', () => {
     const totalBefore = players.reduce((s, p) => s + p.stack, 0);
     const button = randomInt(numPlayers);
 
-    const h = new Hand({ players, button, smallBlind: 10, bigBlind: 20 });
+    const h = new Hand({ players, button, smallBlind: 10, bigBlind: 20, straddle: randomInt(3) === 0 });
 
     let safety = 500;
     while (h.phase === 'acting' && safety-- > 0) {

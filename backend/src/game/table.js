@@ -43,6 +43,7 @@ export class Table {
       sittingOut: true,
       connected: false,
       pendingLeave: false,
+      straddleNext: false,
     };
   }
 
@@ -62,7 +63,16 @@ export class Table {
       sittingOut: false,
       connected: true,
       pendingLeave: false,
+      straddleNext: false,
     };
+  }
+
+  // Sticky: stays armed until toggled off, and fires whenever this player is
+  // under the gun with enough chips for the full straddle.
+  setStraddle(userId, on) {
+    const seat = this.seats[this.#seatOf(userId)];
+    if (!seat) throw new Error('Not seated at this table');
+    seat.straddleNext = Boolean(on);
   }
 
   addChips(userId, amount) {
@@ -141,11 +151,18 @@ export class Table {
       stack: this.seats[i].chips,
     }));
 
+    let straddle = false;
+    if (eligible.length >= 3) {
+      const utgSeat = this.seats[eligible[(buttonPos + 3) % eligible.length]];
+      straddle = utgSeat.straddleNext === true && utgSeat.chips >= this.bigBlind * 2;
+    }
+
     this.hand = new Hand({
       players,
       button: buttonPos,
       smallBlind: this.smallBlind,
       bigBlind: this.bigBlind,
+      straddle,
     });
 
     this.#afterEngineMoves();
@@ -238,6 +255,7 @@ export class Table {
           sittingOut: s.sittingOut,
           connected: s.connected,
           inHand: hp !== null && !hp.folded,
+          straddleNext: s.straddleNext ?? false,
         };
       }),
       hand: this.hand ? this.hand.getState(viewerId) : null,

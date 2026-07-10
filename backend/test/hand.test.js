@@ -317,3 +317,72 @@ test('hole cards are hidden from other viewers until showdown', () => {
   assert.equal(view.players.find((p) => p.id === 'btn').hole, null);
   assert.equal(view.players.find((p) => p.id === 'bb').hole, null);
 });
+
+const fourPlayers = () => [
+  { id: 'btn', stack: 2000 },
+  { id: 'sb', stack: 2000 },
+  { id: 'bb', stack: 2000 },
+  { id: 'utg', stack: 2000 },
+];
+
+test('straddle: UTG posts 2xBB blind, action opens next, straddler keeps the option', () => {
+  const h = new Hand({ players: fourPlayers(), button: 0, smallBlind: 10, bigBlind: 20, straddle: true });
+  assert.equal(h.straddler, 'utg');
+  assert.equal(h.getState().players.find((p) => p.id === 'utg').contributed, 40);
+  assert.equal(h.currentBet, 40);
+  assert.equal(h.currentActorId(), 'btn');
+  h.act('btn', { type: 'call' });
+  h.act('sb', { type: 'call' });
+  h.act('bb', { type: 'call' });
+  assert.equal(h.currentActorId(), 'utg', 'action returns to the straddler');
+  const legal = h.legalActions('utg');
+  assert.equal(legal.check, true);
+  assert.ok(legal.raise, 'straddler has the option to raise');
+  h.act('utg', { type: 'check' });
+  assert.equal(h.street, 'flop');
+  assert.equal(h.currentActorId(), 'sb', 'postflop order is unchanged');
+});
+
+test('straddle: min raise over the straddle is to 4xBB', () => {
+  const h = new Hand({ players: fourPlayers(), button: 0, smallBlind: 10, bigBlind: 20, straddle: true });
+  assert.equal(h.legalActions('btn').raise.minTo, 80);
+  assert.throws(() => h.act('btn', { type: 'raise', to: 60 }), /Minimum raise is to 80/);
+  h.act('btn', { type: 'raise', to: 80 });
+  assert.equal(h.legalActions('sb').raise.minTo, 120);
+});
+
+test('straddle: folded to the straddler wins the blinds without a showdown', () => {
+  const h = new Hand({ players: fourPlayers(), button: 0, smallBlind: 10, bigBlind: 20, straddle: true });
+  h.act('btn', { type: 'fold' });
+  h.act('sb', { type: 'fold' });
+  h.act('bb', { type: 'fold' });
+  assert.equal(h.phase, 'complete');
+  assert.deepEqual(h.result.winners, [{ playerId: 'utg', amount: 70 }]);
+  assert.equal(stack(h, 'utg'), 2030);
+});
+
+test('straddle is ignored heads-up and when UTG cannot cover it', () => {
+  const hu = new Hand({
+    players: [{ id: 'a', stack: 1000 }, { id: 'b', stack: 1000 }],
+    button: 0, smallBlind: 10, bigBlind: 20, straddle: true,
+  });
+  assert.equal(hu.straddler, null);
+  assert.equal(hu.currentBet, 20);
+
+  const short = fourPlayers();
+  short[3].stack = 30;
+  const h = new Hand({ players: short, button: 0, smallBlind: 10, bigBlind: 20, straddle: true });
+  assert.equal(h.straddler, null);
+  assert.equal(h.currentBet, 20);
+  assert.equal(h.currentActorId(), 'utg', 'without a straddle UTG acts first as usual');
+});
+
+test('straddle: chips conserved through a straddled all-in showdown', () => {
+  const h = new Hand({ players: fourPlayers(), button: 0, smallBlind: 10, bigBlind: 20, straddle: true });
+  h.act('btn', { type: 'raise', to: 2000 });
+  h.act('sb', { type: 'call' });
+  h.act('bb', { type: 'fold' });
+  h.act('utg', { type: 'call' });
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 8000);
+});
