@@ -9,6 +9,13 @@ network exposes nothing (no port forwarding).
 What you need: the spare PC on your network, a Cloudflare account (free
 plan), and a domain (~$10/yr, can be bought through Cloudflare).
 
+Don't have the spare PC yet? The same recipe runs on your everyday
+computer in the meantime — see
+[Hosting temporarily from your dev machine](#hosting-temporarily-from-your-dev-machine)
+for the three things that differ, and
+[Moving day](#moving-day-migrating-to-the-spare-pc) for how the club moves
+later without friends noticing.
+
 ## 1. Install the pieces
 
 In an **administrator** PowerShell:
@@ -171,3 +178,45 @@ nssm restart NoRakeClub        # drains gracefully, then comes back up
 - `nssm status NoRakeClub` → `SERVICE_RUNNING`
 - Logs: `nssm set NoRakeClub AppStdout C:\poker\logs\out.log` (once) routes
   the JSON logs to a file you can read with `Get-Content -Tail 50 -Wait`.
+
+## Hosting temporarily from your dev machine
+
+The club is light enough to share your everyday computer — you can work,
+browse, even keep developing this repo while it runs. Follow the guide
+above with three changes so the live club and the dev checkout never touch:
+
+1. **Skip step 1's installs** you already have (Git, Node, PostgreSQL) —
+   you still need NSSM and, in step 5, the Cloudflare connector.
+2. **Still clone fresh to `C:\poker`** — the club runs from its own copy,
+   so day-to-day development in your working tree can't redeploy it by
+   accident. Updating the club stays deliberate (step 7, run in `C:\poker`).
+3. **Different database and port.** Name the database `poker_club` instead
+   of `poker` (your dev database probably owns that name), and add
+   `PORT=4100` to `C:\poker\backend\.env`. Point the tunnel's public
+   hostname at `localhost:4100`. Tests, the soak, and the dev server all
+   live on other ports and databases, so nothing we do in development can
+   reach the club's ledger.
+
+Two habits while your work machine is the host: keep the sleep settings
+from step 4 (or the club naps when you step away), and treat reboots like
+brief outages — any live hand voids safely, but warn the table if you can.
+
+## Moving day: migrating to the spare PC
+
+Everything that matters lives in the database; the move is an evening
+errand and the URL never changes.
+
+1. On the spare PC: guide steps 1–4 (installs, `poker` database, `.env`
+   with the **same `JWT_SECRET`** so nobody gets signed out, build,
+   service) — but don't register anything on the empty database.
+2. On this machine: `nssm stop NoRakeClub` (drains any live hand), then one
+   final backup: `powershell -File C:\poker\backup.ps1`.
+3. Restore it on the spare PC:
+   `psql -U poker -d poker -f <the .sql file>` — accounts, balances,
+   ledger, and hand history all arrive together.
+4. In the Cloudflare dashboard, open the tunnel and run its connector
+   install command on the spare PC; remove the connector from the old
+   machine (Zero Trust → Tunnels → your tunnel → Connectors). The public
+   hostname follows the tunnel, so friends notice nothing.
+5. On this machine: `nssm remove NoRakeClub confirm`, and re-enable your
+   normal sleep settings.
