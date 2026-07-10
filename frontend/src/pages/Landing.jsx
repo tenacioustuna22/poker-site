@@ -180,7 +180,6 @@ function AuthCard({ onAuthed }) {
               onChange={(e) => setInvite(e.target.value.toUpperCase())}
               placeholder="From the host"
               maxLength={8}
-              required
             />
           </label>
         )}

@@ -82,7 +82,8 @@ node src/index.js
 ```
 
 Open http://localhost:4000 on the spare PC. **Register your own account
-now** — the first account on an empty database becomes the host — then open
+now** — the first account on an empty database becomes the host and needs
+no invite code (leave the field blank) — then open
 your profile → Security and **enable two-factor**: in production the admin
 page refuses to work without it, since that account is the mint. Mint
 yourself a couple of invite codes while you're there. `Ctrl+C` stops the
