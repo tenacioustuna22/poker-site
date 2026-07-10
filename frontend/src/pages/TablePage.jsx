@@ -9,12 +9,30 @@ import './table.css';
 const SLOTS = [
   [50, 103], [16, 93], [-1, 56], [8, 10], [34, -3], [66, -3], [92, 10], [101, 56],
 ];
+// Same seat order on a portrait felt: me at the bottom, opponents arcing
+// over the top, pulled inboard so bubbles stay on a narrow screen.
+const SLOTS_PORTRAIT = [
+  [50, 101], [13, 88], [9, 60], [13, 32], [32, 9], [68, 9], [87, 32], [91, 60],
+];
 const lerp = (a, b, t) => a + (b - a) * t;
 const toward = ([x, y], t) => [lerp(x, 50, t), lerp(y, 50, t)];
 
 const POT_POS = [50, 24];
-const slotAt = (i, rot, n) => SLOTS[((i - rot + n) % n) % 8];
-const betPosAt = (i, rot, n) => toward(slotAt(i, rot, n), 0.52);
+const slotAt = (i, rot, n, slots = SLOTS) => slots[((i - rot + n) % n) % 8];
+const betPosAt = (i, rot, n, slots = SLOTS) => toward(slotAt(i, rot, n, slots), 0.52);
+
+function useCompact() {
+  const [compact, setCompact] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const onChange = (e) => setCompact(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return compact;
+}
 const REDUCED_MOTION =
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -215,6 +233,8 @@ export default function TablePage({ token, user, onUser }) {
   const { tableId } = useParams();
   const navigate = useNavigate();
   const socketRef = useRef(null);
+  const compact = useCompact();
+  const slots = compact ? SLOTS_PORTRAIT : SLOTS;
   const [st, setSt] = useState(null);
   const [toast, setToast] = useState('');
   const [notice, setNotice] = useState('');
@@ -312,14 +332,14 @@ export default function TablePage({ token, user, onUser }) {
       for (const p of ph.players) {
         if (p.streetContributed <= 0) continue;
         const idx = prev.seats.findIndex((s) => s && s.userId === p.id);
-        if (idx !== -1) spawn.push({ from: betPosAt(idx, rot, n), to: POT_POS, delay: 0 });
+        if (idx !== -1) spawn.push({ from: betPosAt(idx, rot, n, slots), to: POT_POS, delay: 0 });
       }
     }
     if (justCompleted && ch.result) {
       for (const w of ch.result.winners ?? []) {
         const idx = st.seats.findIndex((s) => s && s.userId === w.playerId);
         if (idx !== -1) {
-          spawn.push({ from: POT_POS, to: toward(slotAt(idx, rot, n), 0.12), delay: 450 });
+          spawn.push({ from: POT_POS, to: toward(slotAt(idx, rot, n, slots), 0.12), delay: 450 });
         }
       }
     }
@@ -467,7 +487,7 @@ export default function TablePage({ token, user, onUser }) {
 
   const n = st.seats.length;
   const rot = seated ? mySeatIdx : 0;
-  const slotFor = (i) => SLOTS[((i - rot + n) % n) % 8];
+  const slotFor = (i) => slots[((i - rot + n) % n) % 8];
   const handPlayerOf = (userId) => hand?.players.find((p) => p.id === userId) ?? null;
   const me = handPlayerOf(user.id);
   const myToCall = handRunning && me

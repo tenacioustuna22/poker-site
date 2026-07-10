@@ -174,7 +174,18 @@
 }
 
 @media (max-width: 720px) {
-  .admin__supply { grid-template-columns: 1fr; }
-  .admin__grid { grid-template-columns: 1fr 5rem 5.5rem; }
-  .admin__grid--head span:nth-child(3), .admin__grid span.admin__num:nth-of-type(2) { display: none; }
+  .admin__supply { grid-template-columns: 1fr; gap: 0.5rem; }
+  .admin__grid--head { display: none; }
+  .admin__grid:not(.admin__grid--feed) {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: 'name member' 'bal actions';
+    row-gap: 0.4rem;
+  }
+  .admin__grid:not(.admin__grid--feed) .admin__name { grid-area: name; }
+  .admin__grid:not(.admin__grid--feed) .admin__num:nth-of-type(2) { grid-area: bal; }
+  .admin__grid:not(.admin__grid--feed) .admin__num:nth-of-type(3) { display: none; }
+  .admin__member { grid-area: member; justify-self: end; }
+  .admin__actions { grid-area: actions; }
+  .admin__grid--feed { grid-template-columns: 1fr auto; }
+  .admin__grid--feed .hist__when { grid-column: 2; text-align: right; }
 }

@@ -871,12 +871,73 @@
   .seat__meta { min-width: 3.6rem; }
   .seat__name { max-width: 5rem; }
 }
+/* Phones: the felt goes portrait — opponents arc over the top, you sit at
+   the bottom, and the actions live full-width in the thumb zone. */
 @media (max-width: 640px) {
-  .tbl { height: auto; min-height: 100vh; }
-  .tbl__felt-area { padding: 40px 60px 56px; }
+  .tbl { height: 100dvh; }
+
+  .tbl__bar { flex-wrap: wrap; gap: 0.4rem 0.5rem; padding: 0.55rem 0.75rem; }
+  .tbl__bar-left, .tbl__bar-right { gap: 0.45rem; flex-wrap: wrap; }
+  .tbl__name { font-size: 0.9rem; }
+  .tbl__back { padding: 0.3rem 0.4rem; }
+  .tbl__mini { font-size: 0.72rem; padding: 0.34rem 0.65rem; }
+
+  .tbl__felt-area { padding: 10px 12px 14px; }
+  .oval {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 45% / 26%;
+    border-width: 9px;
+  }
   .oval__brand { display: none; }
-  .seat__avatar { width: 2rem; height: 2rem; font-size: 0.66rem; }
-  .dock__raise { min-width: 200px; }
+  .oval__result { max-width: 88%; padding: 0.5rem 0.8rem; }
+  .oval__result-line { font-size: 0.8rem; }
+
+  .seat__avatar { width: 1.7rem; height: 1.7rem; font-size: 0.6rem; }
+  .seat__bubble { gap: 0.4rem; padding: 0.22rem 0.6rem 0.22rem 0.24rem; }
+  .seat__meta { min-width: 0; }
+  .seat__name { max-width: 4.2rem; font-size: 0.66rem; }
+  .seat__stack { font-size: 0.7rem; }
+  .seat__timer { width: 4.6rem; }
+  .seat__take { font-size: 0.68rem; padding: 0.4rem 0.7rem; }
+  .seat--open .seat__openLabel { font-size: 0.54rem; padding: 0.35rem 0.6rem; }
+
+  .pcard { width: 24px; height: 34px; }
+  .pcard b { font-size: 0.6rem; }
+  .pcard i { font-size: 0.7rem; }
+  .pcard--big { width: 40px; height: 56px; }
+  .pcard--big b { font-size: 0.9rem; }
+  .pcard--big i { font-size: 1.1rem; }
+  .tbl__myCards { top: 90%; }
+  .tbl__myHand { top: 93%; margin-top: 0; font-size: 0.56rem; }
+  .seat__tag { white-space: nowrap; }
+
+  .tbl__dock { min-height: 0; padding: 0.6rem 0.75rem 0.85rem; }
+  .dock__actions { width: 100%; gap: 0.5rem; }
+  .dock__actions .act { flex: 1 1 auto; padding: 0.85rem 0.5rem; font-size: 0.92rem; }
+  .dock__clock { flex: none; padding: 0.7rem 0.45rem; min-width: 2.7rem; font-size: 0.85rem; }
+  .dock__raise { flex: 1 1 100%; min-width: 0; }
+
+  .preselect { width: 100%; gap: 0.45rem; }
+  .preselect .tbl__hint { flex-basis: 100%; text-align: center; margin: 0 0 0.1rem; }
+  .preselect__btn { flex: 1 1 auto; padding: 0.55rem 0.4rem; font-size: 0.76rem; white-space: nowrap; }
+
+  /* Chat toggle docks top-right over the empty felt corner; the panel opens
+     as a bottom sheet. */
+  .chat { left: auto; right: 0.6rem; bottom: auto; top: 4.6rem; }
+  .chat__panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+    z-index: 16;
+  }
+  .chat__list { height: 38vh; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -728,3 +728,15 @@
   .room-row__seats { grid-area: seats; }
   .room-row__go { grid-area: go; }
 }
+
+/* Phones: balance stays on top, the game list comes right after it, and the
+   leaderboard + invite code drop below the rooms. */
+@media (max-width: 640px) {
+  .lob__bar { padding: 0.8rem 1rem; }
+  .lob__bar-right { gap: 0.55rem; }
+  .lob__cols { padding: 1.1rem 1rem 2.2rem; gap: 1rem; }
+  .lob__rail { display: contents; }
+  .lob__rail > :first-child { order: -1; }
+  .lob__head { margin-bottom: 1rem; }
+  .lob__head-note { font-size: 1.35rem; }
+}
