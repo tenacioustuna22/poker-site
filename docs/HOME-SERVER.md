@@ -1,0 +1,173 @@
+# Running No Rake Club on a spare Windows PC
+
+The whole club — five simultaneous games is ~40 players — fits comfortably on
+one spare computer: a single Node process plus PostgreSQL. This is the
+first-boot-to-live run-book for a Windows machine reached through a
+Cloudflare Tunnel, so friends get a normal `https://` URL and your home
+network exposes nothing (no port forwarding).
+
+What you need: the spare PC on your network, a Cloudflare account (free
+plan), and a domain (~$10/yr, can be bought through Cloudflare).
+
+## 1. Install the pieces
+
+In an **administrator** PowerShell:
+
+```powershell
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS      # Node 22
+winget install NSSM.NSSM              # runs the server as a Windows service
+```
+
+Install PostgreSQL with the installer from
+[postgresql.org/download/windows](https://www.postgresql.org/download/windows/)
+(the EDB one). Accept the defaults; **write down the `postgres` password**
+it asks you to set. You do not need Stack Builder.
+
+Close and reopen PowerShell so `git`, `node`, and `psql` are on PATH.
+
+## 2. Get the code and create the database
+
+```powershell
+git clone https://github.com/tenacioustuna22/poker-site.git C:\poker
+cd "C:\Program Files\PostgreSQL\17\bin"       # adjust if 16/18
+.\psql -U postgres
+```
+
+At the `postgres=#` prompt (pick your own password):
+
+```sql
+CREATE USER poker WITH PASSWORD 'choose-a-db-password';
+CREATE DATABASE poker OWNER poker;
+\q
+```
+
+Start from this fresh database even though your dev machine has one — the
+supply books open at zero with no test accounts in the ledger.
+
+## 3. Configure and build
+
+```powershell
+cd C:\poker\backend
+copy .env.example .env
+node -e "console.log('JWT_SECRET=' + require('crypto').randomBytes(48).toString('base64url'))"
+notepad .env
+```
+
+Set these three lines in `.env` (the backend reads this file itself):
+
+```
+DATABASE_URL=postgres://poker:choose-a-db-password@localhost:5432/poker
+JWT_SECRET=<the value the command above printed>
+NODE_ENV=production
+```
+
+Then build and run once by hand:
+
+```powershell
+cd C:\poker\frontend
+npm ci
+npm run build
+cd C:\poker\backend
+npm ci
+npm run migrate
+node src/index.js
+```
+
+Open http://localhost:4000 on the spare PC. **Register your own account
+now** — the first account on an empty database becomes the host — then open
+your profile → Security and **enable two-factor**: in production the admin
+page refuses to work without it, since that account is the mint. Mint
+yourself a couple of invite codes while you're there. `Ctrl+C` stops the
+server.
+
+## 4. Run it as a Windows service
+
+So it starts on boot and restarts if it ever dies:
+
+```powershell
+nssm install NoRakeClub "C:\Program Files\nodejs\node.exe" src\index.js
+nssm set NoRakeClub AppDirectory C:\poker\backend
+nssm set NoRakeClub AppStopMethodConsole 150000
+nssm start NoRakeClub
+```
+
+The `150000` matters: NSSM stops the service with the equivalent of
+`Ctrl+C`, which triggers the graceful drain — no new hands, live hands
+finish, then exit — and the drain is allowed up to ~2 minutes. A hard kill
+is still money-safe (in-flight hands void to the last completed hand), but
+the drain is politer to whoever is mid-river.
+
+Keep the box awake:
+
+```powershell
+powercfg /change standby-timeout-ac 0
+powercfg /hibernate off
+```
+
+Windows Update will still reboot it occasionally — set Active Hours to your
+usual game nights, and don't worry about money: a reboot mid-hand voids the
+hand and every stack restores to the last hand boundary.
+
+## 5. Cloudflare Tunnel
+
+1. Add your domain to Cloudflare (free plan) and point its nameservers at
+   Cloudflare — their onboarding walks you through it.
+2. In the Cloudflare dashboard: **Zero Trust → Networks → Tunnels →
+   Create a tunnel** (the "Cloudflared" connector type). Name it `poker`.
+3. It shows you one install command for Windows — run it in admin
+   PowerShell. It installs `cloudflared` as a service with the tunnel's
+   token baked in.
+4. On the tunnel's **Public hostname** tab, add:
+   subdomain `poker`, your domain, service **HTTP** → `localhost:4000`.
+
+That's it — `https://poker.yourdomain.com` now reaches the spare PC from
+anywhere, TLS included, websockets included. Nothing on your router changed
+and the only way in is through Cloudflare to port 4000's app.
+
+Try it from your phone (off wifi): register a second account with one of
+your invite codes, flip its membership on from `/admin`, grant it some
+tokens, and play a hand against yourself.
+
+## 6. Nightly backups
+
+The database is the only state that matters. Save this as
+`C:\poker\backup.ps1`:
+
+```powershell
+$dir = 'C:\poker-backups'
+New-Item -ItemType Directory -Force $dir | Out-Null
+$env:PGPASSWORD = 'choose-a-db-password'
+& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" -U poker -d poker `
+  -f "$dir\poker-$(Get-Date -Format yyyy-MM-dd).sql"
+Get-ChildItem $dir -Filter *.sql | Sort-Object Name -Descending |
+  Select-Object -Skip 30 | Remove-Item
+```
+
+Then schedule it daily:
+
+```powershell
+schtasks /create /tn "PokerBackup" /sc daily /st 04:00 `
+  /tr "powershell -NoProfile -ExecutionPolicy Bypass -File C:\poker\backup.ps1"
+```
+
+If the folder syncs to OneDrive/Google Drive, the backups leave the house
+for free. Restoring is `psql -U poker -d poker -f <file>` into an empty
+database.
+
+## 7. Updating to new code
+
+```powershell
+cd C:\poker
+git pull
+cd frontend; npm ci; npm run build
+cd ..\backend; npm ci; npm run migrate
+nssm restart NoRakeClub        # drains gracefully, then comes back up
+```
+
+## Quick health checks
+
+- `https://poker.yourdomain.com/api/health` → `{"status":"ok","db":"connected"}`
+- `nssm status NoRakeClub` → `SERVICE_RUNNING`
+- Logs: `nssm set NoRakeClub AppStdout C:\poker\logs\out.log` (once) routes
+  the JSON logs to a file you can read with `Get-Content -Tail 50 -Wait`.

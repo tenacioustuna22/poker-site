@@ -3,6 +3,9 @@
 One Node process serves the API, websockets, and the built frontend. Postgres
 is the only other moving part.
 
+Hosting it on a spare Windows PC behind a Cloudflare Tunnel? That exact
+recipe is written out step-by-step in [docs/HOME-SERVER.md](docs/HOME-SERVER.md).
+
 ## Build & run
 
 ```bash
