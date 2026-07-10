@@ -31,7 +31,7 @@ admin-run, real stakes settled between friends outside the app.
 - Sessions with server-side revocation, password reset/change, optional TOTP two-factor
   (RFC 6238 on `node:crypto`, verified against the RFC test vectors)
 - VPIP / PFR / flop c-bet / WTSD tracked per player from recorded hand history, with an in-app
-  hand-history viewer
+  hand-history viewer and monthly + all-time biggest-winner leaderboards
 
 ![The lobby](docs/images/lobby.png)
 

@@ -135,6 +135,32 @@ export async function userStats(userId) {
   return rows[0];
 }
 
+// Net winnings from recorded hands — chips_delta is zero-sum across each
+// hand, so this ranks who has taken chips off whom.
+export async function leaderboard(limit = 10) {
+  const board = (since) =>
+    pool
+      .query(
+        `SELECT u.id, u.username,
+                sum(hp.chips_delta)::int AS net,
+                count(*)::int AS hands
+         FROM hand_players hp
+         JOIN hands h ON h.id = hp.hand_id
+         JOIN users u ON u.id = hp.user_id
+         ${since ? `WHERE h.played_at >= ${since}` : ''}
+         GROUP BY u.id, u.username
+         ORDER BY net DESC, hands DESC
+         LIMIT $1`,
+        [limit]
+      )
+      .then((r) => r.rows);
+  const [monthly, allTime] = await Promise.all([
+    board(`date_trunc('month', now())`),
+    board(null),
+  ]);
+  return { monthly, allTime };
+}
+
 export async function userTransactions(userId, limit = 50) {
   const { rows } = await pool.query(
     `SELECT tt.id, tt.amount, tt.type, tt.note, tt.created_at, t.name AS table_name

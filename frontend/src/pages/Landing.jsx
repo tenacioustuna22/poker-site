@@ -1,44 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { register, login, forgotPassword } from '../api';
-
-const TYPICAL_RAKE = 3.75;
-
-function RakeTicker() {
-  const [rake, setRake] = useState(0);
-  const raf = useRef(0);
-
-  useEffect(() => {
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
-      setRake(TYPICAL_RAKE);
-      return;
-    }
-    const start = performance.now();
-    const duration = 1600;
-    const tick = (now) => {
-      const t = Math.min((now - start) / duration, 1);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setRake(TYPICAL_RAKE * eased);
-      if (t < 1) raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf.current);
-  }, []);
-
-  return (
-    <div className="ticker" aria-label="Rake comparison per hour of play">
-      <p className="ticker__caption">What the rake would’ve cost you, per hour</p>
-      <div className="ticker__row">
-        <span className="ticker__label">Typical site</span>
-        <span className="ticker__value ticker__value--loss">−${rake.toFixed(2)}</span>
-      </div>
-      <div className="ticker__row ticker__row--ours">
-        <span className="ticker__label">This table</span>
-        <span className="ticker__value ticker__value--zero">$0.00</span>
-      </div>
-    </div>
-  );
-}
 
 function Hero() {
   return (
@@ -55,7 +16,6 @@ function Hero() {
         A private table for friends. Every hand rake-free. Whatever you win
         is yours to keep — down to the last chip.
       </p>
-      <RakeTicker />
     </div>
   );
 }

@@ -30,6 +30,8 @@ export const getStats = (token) => request('/api/users/me/stats', { token });
 
 export const getHands = (token) => request('/api/users/me/hands', { token });
 
+export const getLeaderboard = (token) => request('/api/users/leaderboard', { token });
+
 export const createTable = (token, body) =>
   request('/api/tables', { method: 'POST', body, token });
 

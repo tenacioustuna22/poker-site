@@ -1,12 +1,16 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { query } from '../db/pool.js';
-import { userStats, userHands, userTransactions } from '../db/tableStore.js';
+import { userStats, userHands, userTransactions, leaderboard } from '../db/tableStore.js';
 
 const router = Router();
 
 router.get('/me/transactions', requireAuth, async (req, res) => {
   return res.json({ transactions: await userTransactions(req.userId) });
+});
+
+router.get('/leaderboard', requireAuth, async (_req, res) => {
+  return res.json(await leaderboard());
 });
 
 router.get('/me/stats', requireAuth, async (req, res) => {

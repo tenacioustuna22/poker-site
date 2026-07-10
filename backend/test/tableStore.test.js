@@ -124,3 +124,25 @@ test('userHands returns recent hands newest-first with names resolved', async ()
   const { hands: none } = await store.userHands(999999);
   assert.equal(none.length, 0);
 });
+
+test('leaderboard splits monthly and all-time windows', async () => {
+  const { rows } = await pool.query(
+    `INSERT INTO hands (table_id, board, pot, result, played_at)
+     VALUES ($1, '{}', 1000, '{}', now() - interval '45 days') RETURNING id`,
+    [tableId]
+  );
+  await pool.query(
+    `INSERT INTO hand_players (hand_id, user_id, vpip, pfr, saw_flop, cbet_opp, cbet, showdown, won, chips_delta)
+     VALUES ($1, $2, true, false, false, false, false, false, true, 500),
+            ($1, $3, true, false, false, false, false, false, false, -500)`,
+    [rows[0].id, bob, alice]
+  );
+
+  const { monthly, allTime } = await store.leaderboard();
+  assert.equal(monthly[0].username, 'alice', 'this month alice is up');
+  assert.equal(monthly[0].net, 120);
+  assert.equal(monthly.find((r) => r.username === 'bob').net, -120);
+  assert.equal(allTime[0].username, 'bob', 'all-time bob is up thanks to the old pot');
+  assert.equal(allTime[0].net, 380);
+  assert.equal(allTime.find((r) => r.username === 'alice').net, -380);
+});

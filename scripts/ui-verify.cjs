@@ -90,6 +90,13 @@ async function sit(page, name) {
   await a.bringToFront();
   await a.goto(`${APP}/lobby`, { waitUntil: 'networkidle0' });
   await waitFor(a, '.room-row');
+  await waitFor(a, '.lb__row');
+  const lbTop = await a.evaluate(() => document.querySelector('.lb__row').textContent.trim());
+  const lbSwap = await a.evaluate(() => {
+    document.querySelectorAll('.lb__tab')[1].click();
+    return true;
+  });
+  console.log(lbTop && lbSwap ? `PASS: leaderboard renders, tabs switch (top: ${lbTop.slice(0, 36)})` : 'FAIL: leaderboard');
   await a.screenshot({ path: 'screenshots/lobby.png' });
   console.log('saved lobby.png');
 

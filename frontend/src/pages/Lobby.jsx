@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   getTables,
   getStats,
+  getLeaderboard,
   createTable,
   findTableByCode,
   changePassword,
@@ -549,6 +550,67 @@ function TransactionsModal({ token, onClose }) {
   );
 }
 
+function LeaderboardCard({ token, user }) {
+  const [board, setBoard] = useState(null);
+  const [period, setPeriod] = useState('monthly');
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      getLeaderboard(token)
+        .then((b) => alive && setBoard(b))
+        .catch(() => {});
+    load();
+    const id = setInterval(load, 30000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [token]);
+
+  const rows = board?.[period === 'monthly' ? 'monthly' : 'allTime'] ?? [];
+
+  return (
+    <div className="rail-note lb">
+      <div className="lb__head">
+        <p className="code-form__label">Biggest winners</p>
+        <div className="lb__tabs" role="tablist" aria-label="Leaderboard window">
+          {[
+            ['monthly', 'This month'],
+            ['allTime', 'All time'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={period === key}
+              className={`lb__tab ${period === key ? 'lb__tab--on' : ''}`}
+              onClick={() => setPeriod(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {rows.length === 0 && (
+        <p className="lb__empty">
+          {period === 'monthly' ? 'No hands yet this month.' : 'No hands played yet.'}
+        </p>
+      )}
+      {rows.map((r, i) => (
+        <div className={`lb__row ${r.id === user.id ? 'lb__row--me' : ''}`} key={r.id}>
+          <span className="lb__rank">{i + 1}</span>
+          <span className="lb__name">{r.username}</span>
+          <span className="lb__hands">{r.hands}h</span>
+          <b className={r.net > 0 ? 'lb__net--up' : r.net < 0 ? 'lb__net--down' : ''}>
+            {r.net > 0 ? '+' : ''}{fmt(r.net)}
+          </b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function BalanceCard({ token, user }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   return (
@@ -659,11 +721,8 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
 
         <aside className="lob__rail">
           <BalanceCard token={token} user={user} />
+          <LeaderboardCard token={token} user={user} />
           <JoinByCode token={token} />
-          <div className="rail-note">
-            <p className="rail-note__big">$0.00</p>
-            <p className="rail-note__small">raked from your pots — the house takes nothing</p>
-          </div>
         </aside>
       </div>
 

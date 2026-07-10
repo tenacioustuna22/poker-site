@@ -555,7 +555,6 @@ export default function TablePage({ token, user, onUser }) {
               <div className="oval__pot">
                 <span className="oval__pot-label">Pot</span>
                 <span className="oval__pot-amount">{fmt(hand.pot)}</span>
-                {hand.pot > 0 && <span className="oval__pot-zero">0.00 raked</span>}
               </div>
               <div className="oval__board">
                 {board.map((c, i) => (

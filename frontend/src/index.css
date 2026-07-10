@@ -118,46 +118,6 @@ body {
   margin: 0 0 2.2rem;
 }
 
-/* ---------- Rake ticker (signature) ---------- */
-.ticker {
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  padding: 1.1rem 1.25rem;
-  background: linear-gradient(180deg, rgba(31, 76, 56, 0.5), rgba(12, 23, 18, 0.35));
-  max-width: 24rem;
-}
-.ticker__caption {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--sage);
-  margin: 0 0 0.9rem;
-}
-.ticker__row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0.4rem 0;
-}
-.ticker__row--ours {
-  border-top: 1px dashed rgba(143, 165, 152, 0.28);
-  margin-top: 0.15rem;
-  padding-top: 0.6rem;
-}
-.ticker__label {
-  font-size: 0.9rem;
-  color: rgba(244, 239, 227, 0.82);
-}
-.ticker__value {
-  font-family: var(--font-mono);
-  font-size: 1.35rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-.ticker__value--loss { color: var(--clay); }
-.ticker__value--zero { color: var(--mint); }
-
 /* ---------- Card ---------- */
 .panel { display: flex; justify-content: center; }
 
