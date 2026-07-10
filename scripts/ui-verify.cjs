@@ -174,9 +174,10 @@ async function sit(page, name) {
   // the engine must deal two boards and settle half the pot on each.
   for (const p of [a, b]) {
     await p.bringToFront();
-    await p.evaluate(() =>
-      [...document.querySelectorAll('.tbl__mini')].find((x) => x.textContent === 'Run twice').click()
-    );
+    await p.evaluate(() => {
+      const btn = [...document.querySelectorAll('.tbl__mini')].find((x) => x.textContent === 'Run twice');
+      if (!btn.classList.contains('tbl__mini--on')) btn.click();
+    });
   }
   await sleep(600);
   let ritActor = null;

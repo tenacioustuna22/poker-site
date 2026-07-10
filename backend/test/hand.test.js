@@ -406,6 +406,14 @@ test('run it twice: unanimous all-in deals two boards and splits the pot', () =>
   assert.equal(stack(h, 'b'), 200, 'kings spike the second');
   assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 400);
   assert.equal(h.result.pots.reduce((s, p) => s + p.amount, 0), 400);
+
+  for (const w of h.result.winners) {
+    assert.ok(!w.hand.includes(' / '), `${w.playerId} won one board, so one hand is named`);
+  }
+  assert.ok(
+    h.getState('b').handLabel.includes(' / '),
+    'the label under the cards describes both boards when they differ'
+  );
 });
 
 test('run it twice needs everyone still in the pot opted in', () => {

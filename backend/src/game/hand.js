@@ -42,6 +42,7 @@ export class Hand {
     this.actedSinceFullRaise = new Set();
     this.actor = -1;
     this.straddler = null;
+    this.secondBoard = null;
 
     this.#start(straddle);
   }
@@ -253,21 +254,8 @@ export class Hand {
         return;
       }
     }
-    const order = ['preflop', 'flop', 'turn', 'river'];
-    let idx = order.indexOf(this.street);
-
-    while (idx < order.length - 1) {
-      idx++;
-      const street = order[idx];
-      this.street = street;
-      const dealt = this.deck.splice(0, STREET_DEALS[street]);
-      this.board.push(...dealt);
-      this.events.push({
-        type: 'street',
-        street,
-        cards: dealt.map(cardToString),
-        board: this.board.map(cardToString),
-      });
+    while (this.street !== 'river') {
+      this.#dealNextStreet();
       if (bettingPossible) break;
     }
 
@@ -285,6 +273,20 @@ export class Hand {
     }
     this.actor = this.#nextActor(this.button);
     if (this.actor === -1) this.#finishStreet();
+  }
+
+  #dealNextStreet(run) {
+    const order = ['preflop', 'flop', 'turn', 'river'];
+    this.street = order[order.indexOf(this.street) + 1];
+    const dealt = this.deck.splice(0, STREET_DEALS[this.street]);
+    this.board.push(...dealt);
+    this.events.push({
+      type: 'street',
+      street: this.street,
+      ...(run ? { run } : {}),
+      cards: dealt.map(cardToString),
+      board: this.board.map(cardToString),
+    });
   }
 
   #orderFromButton() {
@@ -349,22 +351,11 @@ export class Hand {
   // hand names merge across runs for a single result the UI and stats read
   // like any other showdown.
   #runItTwice(remaining) {
-    const order = ['preflop', 'flop', 'turn', 'river'];
-    while (this.street !== 'river') {
-      this.street = order[order.indexOf(this.street) + 1];
-      const dealt = this.deck.splice(0, STREET_DEALS[this.street]);
-      this.board.push(...dealt);
-      this.events.push({
-        type: 'street',
-        street: this.street,
-        run: 1,
-        cards: dealt.map(cardToString),
-        board: this.board.map(cardToString),
-      });
-    }
+    while (this.street !== 'river') this.#dealNextStreet(1);
     const board1 = [...this.board];
     const second = this.deck.splice(0, remaining);
     const board2 = [...board1.slice(0, board1.length - remaining), ...second];
+    this.secondBoard = board2;
     this.events.push({
       type: 'street',
       street: 'river',
@@ -405,6 +396,12 @@ export class Hand {
       const b = r2.hands.get(id)?.name;
       return a === b ? a : `${a} / ${b}`;
     };
+    // A winner's line credits only the board(s) they actually took.
+    const winnerName = (id) => {
+      const a = dA.winnings.has(id) ? r1.hands.get(id)?.name : null;
+      const b = dB.winnings.has(id) ? r2.hands.get(id)?.name : null;
+      return a && b ? (a === b ? a : `${a} / ${b}`) : (a ?? b);
+    };
 
     this.phase = 'complete';
     this.result = {
@@ -415,7 +412,7 @@ export class Hand {
       winners: [...totals.entries()].map(([playerId, amount]) => ({
         playerId,
         amount,
-        hand: bothNames(playerId),
+        hand: winnerName(playerId),
       })),
       pots: [...dA.potResults, ...dB.potResults],
       showdown: unfolded.map((p) => ({
@@ -431,13 +428,18 @@ export class Hand {
     return this.phase === 'acting' ? this.players[this.actor]?.id ?? null : null;
   }
 
+  #labelFor(viewer) {
+    if (!viewer || viewer.folded || viewer.hole.length !== 2) return null;
+    const first = describeHand([...viewer.hole, ...this.board]);
+    if (!this.secondBoard) return first;
+    const second = describeHand([...viewer.hole, ...this.secondBoard]);
+    return first === second ? first : `${first} / ${second}`;
+  }
+
   getState(viewerId) {
     const viewer = this.players.find((p) => p.id === viewerId);
     return {
-      handLabel:
-        viewer && !viewer.folded && viewer.hole.length === 2
-          ? describeHand([...viewer.hole, ...this.board])
-          : null,
+      handLabel: this.#labelFor(viewer),
       street: this.street,
       phase: this.phase,
       straddler: this.straddler,
