@@ -200,7 +200,7 @@ async function sit(page, name) {
   }
   console.log('both players chose to run it twice');
   await ritActor.bringToFront();
-  await waitFor(ritActor, '.oval__board--twice2', 15000);
+  await waitFor(ritActor, '.oval__board-card--run2', 15000);
   await waitFor(ritActor, '.oval__result', 8000);
   await sleep(600);
   await ritActor.screenshot({ path: 'screenshots/run-twice.png' });

@@ -610,3 +610,89 @@ test('seven-deuce game: no bounty when off, suited, or when 7-2 does not win', (
   lost.act('bb', { type: 'fold' });
   assert.equal(lost.result.bounties, undefined, 'the 7-2 folded; the winner had aces');
 });
+
+test('an uncalled all-in excess returns to the bettor the moment the round closes', () => {
+  const h = new Hand({
+    players: [
+      { id: 'big', stack: 3000 },
+      { id: 'small', stack: 1000 },
+    ],
+    button: 0,
+    smallBlind: 10,
+    bigBlind: 20,
+  });
+  h.act('big', { type: 'raise', to: 3000 });
+  h.act('small', { type: 'call' });
+  assert.equal(stack(h, 'big'), 2000, 'the 2000 nobody could call came straight back');
+  assert.equal(h.getState().pot, 2000, 'only contested chips sit in the pot');
+  settle(h);
+  assert.equal(h.phase, 'complete');
+  assert.equal(stack(h, 'big') + stack(h, 'small'), 4000);
+});
+
+test('a river bet called short by an all-in refunds the excess before showdown', () => {
+  // Heads-up, button 0: deal order is bb, big, bb, big. big holds AA, bb KK.
+  const h = new Hand({
+    players: [
+      { id: 'big', stack: 2000 },
+      { id: 'bb', stack: 500 },
+    ],
+    button: 0,
+    smallBlind: 10,
+    bigBlind: 20,
+    deck: rig('Ks As Kh Ah  2c 7d 9h  3s  5c'),
+  });
+  h.act('big', { type: 'call' });
+  h.act('bb', { type: 'check' });
+  for (const street of ['flop', 'turn', 'river']) {
+    assert.equal(h.street, street);
+    h.act('bb', { type: 'check' });
+    if (street !== 'river') h.act('big', { type: 'check' });
+  }
+  h.act('big', { type: 'raise', to: 1000 });
+  h.act('bb', { type: 'call' }); // all-in for the 480 behind
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.result.pots.reduce((s, p) => s + p.amount, 0), 1000, 'refund left the pot at 2×500');
+  assert.equal(stack(h, 'big'), 2500, 'aces win the called 500, excess returned');
+  assert.equal(stack(h, 'bb'), 0);
+});
+
+test('a missed blind is anted dead: in the pot, no credit toward calling', () => {
+  const h = new Hand({
+    players: [
+      { id: 'btn', stack: 2000, deadBlind: true },
+      { id: 'sb', stack: 2000 },
+      { id: 'bb', stack: 2000 },
+    ],
+    button: 0,
+    smallBlind: 10,
+    bigBlind: 20,
+  });
+  assert.equal(stack(h, 'btn'), 1980);
+  const btn = h.getState().players.find((p) => p.id === 'btn');
+  assert.equal(btn.contributed, 20);
+  assert.equal(btn.streetContributed, 0, 'the ante is dead money');
+  assert.equal(btn.deadBlind, true);
+  assert.equal(h.getState().pot, 50);
+  assert.equal(h.legalActions('btn').call, 20, 'still the full price to play');
+
+  h.act('btn', { type: 'fold' });
+  h.act('sb', { type: 'fold' });
+  assert.equal(h.result.winners[0].amount, 50, 'the dead ante goes to the pot winner');
+  assert.equal(stack(h, 'btn') + stack(h, 'sb') + stack(h, 'bb'), 6000);
+});
+
+test('players posting a real blind this hand never ante on top', () => {
+  const h = new Hand({
+    players: [
+      { id: 'btn', stack: 2000 },
+      { id: 'sb', stack: 2000, deadBlind: true },
+      { id: 'bb', stack: 2000, deadBlind: true },
+    ],
+    button: 0,
+    smallBlind: 10,
+    bigBlind: 20,
+  });
+  assert.equal(h.getState().pot, 30, 'just the blinds');
+  assert.equal(h.getState().players.find((p) => p.id === 'bb').deadBlind, false);
+});

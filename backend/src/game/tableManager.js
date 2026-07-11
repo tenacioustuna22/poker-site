@@ -28,6 +28,7 @@ export class TableManager {
     runoutStepMs = 1600,
     emptyRoomGraceMs = 5 * 60000,
     emptyRoomSweepMs = 60000,
+    afkCashOutMs = 15 * 60000,
   } = {}) {
     this.actionTimeoutMs = actionTimeoutMs;
     this.disconnectedTimeoutMs = disconnectedTimeoutMs;
@@ -38,6 +39,8 @@ export class TableManager {
     this.runoutStepMs = runoutStepMs;
     this.emptyRoomGraceMs = emptyRoomGraceMs;
     this.emptyRoomSweepMs = emptyRoomSweepMs;
+    this.afkCashOutMs = afkCashOutMs;
+    this.onAfkCashOut = null;
     this.emptySince = new Map();
     this.sweepTimer = null;
     this.timeBanks = new Map();
@@ -83,15 +86,28 @@ export class TableManager {
         });
       }
     }
-    this.sweepTimer = setInterval(() => this.#sweepEmptyRooms(), this.emptyRoomSweepMs);
+    this.sweepTimer = setInterval(() => this.#sweep(), this.emptyRoomSweepMs);
     this.sweepTimer.unref?.();
   }
 
-  // Player-created rooms that sit empty past the grace period close
-  // themselves; the three house rooms (no creator) always stay open.
-  #sweepEmptyRooms() {
+  // Housekeeping on a slow clock: player-created rooms that sit empty past
+  // the grace close themselves (house rooms never do), and anyone sitting
+  // out long enough is cashed out to their token balance — chips shouldn't
+  // idle at a table nobody is coming back to.
+  #sweep() {
     const now = Date.now();
     for (const [tableId, table] of this.tables) {
+      for (const seat of table.seats) {
+        if (!seat?.sittingOut || !seat.sitOutSince) continue;
+        if (now - seat.sitOutSince < this.afkCashOutMs) continue;
+        const userId = seat.userId;
+        this.leave(tableId, userId)
+          .then((res) => {
+            if (!res.pending) this.onAfkCashOut?.(tableId, userId);
+          })
+          .catch((err) => log.error({ tableId, userId, err: err.message }, 'afk cash-out failed'));
+      }
+
       if (!this.meta.get(tableId)?.createdBy) continue;
       if (table.seats.some(Boolean) || table.handRunning()) {
         this.emptySince.delete(tableId);
@@ -104,6 +120,14 @@ export class TableManager {
         this.#closeRoom(tableId);
       }
     }
+  }
+
+  sitIn(tableId, userId) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      table.sitIn(userId);
+      await this.#postProcess(table);
+    });
   }
 
   #closeRoom(tableId) {

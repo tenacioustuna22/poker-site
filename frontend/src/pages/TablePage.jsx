@@ -68,10 +68,13 @@ function useDealDelays(cards, stepMs) {
   if (ref.current.key !== key) {
     const prevCards = ref.current.key ? ref.current.key.split(' ') : [];
     const grew = cards.length > prevCards.length && prevCards.every((c, i) => cards[i] === c);
+    // A lone turn or river card gets a breath before it flips; multi-card
+    // reveals already pace themselves through the stagger.
+    const lead = grew && cards.length - prevCards.length === 1 ? 600 : 0;
     const delays = cards.map((_, i) =>
       grew && i < prevCards.length
         ? ref.current.delays[i]
-        : (i - (grew ? prevCards.length : 0)) * stepMs
+        : lead + (i - (grew ? prevCards.length : 0)) * stepMs
     );
     ref.current = { key, delays };
   }
@@ -138,7 +141,7 @@ function PlayerModal({ seat, note, canKick, chatMuted, busy, error, onSaveNote, 
   );
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect, isStraddler }) {
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect, isStraddler, postedBlind }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -211,6 +214,9 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
       {handPlayer?.allIn && !folded && <span className="seat__tag seat__tag--allin">All-in</span>}
       {isStraddler && !folded && !handPlayer?.allIn && (
         <span className="seat__tag seat__tag--straddle">Straddle</span>
+      )}
+      {postedBlind && !folded && !handPlayer?.allIn && (
+        <span className="seat__tag seat__tag--straddle">Posted blind</span>
       )}
     </div>
   );
@@ -301,6 +307,9 @@ export default function TablePage({ token, user, onUser }) {
       if (m.tableId !== Number(tableId)) return;
       setChat((c) => [...c.slice(-99), m]);
       if (!chatOpenRef.current) setUnread((u) => u + 1);
+    });
+    socket.on('table:afkCashOut', () => {
+      setNotice('You sat out for a while, so your chips went back to your token balance.');
     });
     socket.on('table:kicked', ({ pending }) => {
       setNotice(
@@ -439,19 +448,24 @@ export default function TablePage({ token, user, onUser }) {
     }
   }, [myTurn, minRaise]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A pre-selected action fires the moment the turn arrives. It lives only in
-  // this browser, so opponents can never see what is queued. A "Call X" armed
-  // at one price is dropped if a raise changes it.
+  // A pre-selected action fires shortly after the turn arrives — the beat
+  // makes it readable that the turn came to you. It lives only in this
+  // browser, so opponents can never see what is queued. A "Call X" armed at
+  // one price is dropped if a raise changes it, and acting by hand first
+  // cancels it.
   useEffect(() => {
     if (!myTurn || !preselect) return;
     const selected = preselect;
-    setPreselect(null);
-    if (legal.check) return void act({ type: 'check' });
-    if (selected === 'check-fold') return void act({ type: 'fold' });
-    if (selected === 'call-any' && legal.call) return void act({ type: 'call' });
-    if (selected === 'check-call' && legal.call === armedCall.current) {
-      return void act({ type: 'call' });
-    }
+    const timer = setTimeout(() => {
+      setPreselect(null);
+      if (legal.check) return void act({ type: 'check' });
+      if (selected === 'check-fold') return void act({ type: 'fold' });
+      if (selected === 'call-any' && legal.call) return void act({ type: 'call' });
+      if (selected === 'check-call' && legal.call === armedCall.current) {
+        return void act({ type: 'call' });
+      }
+    }, 800);
+    return () => clearTimeout(timer);
   }, [st, preselect]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const iFolded = Boolean(handRunning && hand.players.find((p) => p.id === user.id)?.folded);
@@ -461,9 +475,14 @@ export default function TablePage({ token, user, onUser }) {
   }, [actingPhase, iFolded]);
 
   // Only cards that just arrived animate in; on a fresh join the whole board
-  // deals through in sequence.
+  // deals through in sequence. Running it twice, the second board shares the
+  // cards dealt before the all-in, so only its fresh tail is animated.
+  const sharedCount = hand?.sharedCount ?? 0;
   const boardDelays = useDealDelays(hand?.board ?? [], 450);
-  const secondBoardDelays = useDealDelays(hand?.secondBoard ?? [], 450);
+  const rit2Delays = useDealDelays(
+    hand?.secondBoard ? hand.secondBoard.slice(sharedCount) : [],
+    450
+  );
 
   const acting = handRunning ? st.acting : null;
   const clockNow = useNow(Boolean(acting));
@@ -491,7 +510,10 @@ export default function TablePage({ token, user, onUser }) {
     }
   }
 
-  const act = (action) => send('table:act', { action });
+  const act = (action) => {
+    setPreselect(null);
+    return send('table:act', { action });
+  };
 
   function leaveTable() {
     send('table:leave', {}, { onDone: () => navigate('/lobby') });
@@ -542,6 +564,7 @@ export default function TablePage({ token, user, onUser }) {
   const board = hand?.board ?? [];
   const actorName = handRunning && hand.actor !== user.id ? nickname(hand.actor) : null;
   const activeCount = st.seats.filter((s) => s && !s.sittingOut).length;
+  const sitOut = seated && st.seats[mySeatIdx].sittingOut;
 
   return (
     <div className="tbl">
@@ -632,32 +655,66 @@ export default function TablePage({ token, user, onUser }) {
 
           {hand && (
             <>
-              <div className={`oval__pot ${hand.secondBoard ? 'oval__pot--high' : ''}`}>
+              <div className={`oval__pot ${hand.ritTwice ? 'oval__pot--high' : ''}`}>
                 <span className="oval__pot-label">Pot</span>
                 <span className="oval__pot-amount">{fmt(hand.pot)}</span>
               </div>
-              <div className={`oval__board ${hand.secondBoard ? 'oval__board--twice1' : ''}`}>
-                {board.map((c, i) => (
-                  <span
-                    className="oval__board-card"
-                    key={`${c}-${i}`}
-                    style={{ animationDelay: `${boardDelays[i] ?? 0}ms` }}
-                  >
-                    <PlayingCard code={c} big />
-                  </span>
-                ))}
-              </div>
-              {hand.secondBoard && (
-                <div className="oval__board oval__board--twice2">
-                  {hand.secondBoard.map((c, i) => (
+              {!hand.ritTwice && (
+                <div className="oval__board">
+                  {board.map((c, i) => (
                     <span
                       className="oval__board-card"
-                      key={`r2-${c}-${i}`}
-                      style={{ animationDelay: `${secondBoardDelays[i] ?? 0}ms` }}
+                      key={`${c}-${i}`}
+                      style={{ animationDelay: `${boardDelays[i] ?? 0}ms` }}
                     >
                       <PlayingCard code={c} big />
                     </span>
                   ))}
+                </div>
+              )}
+              {/* Running it twice: cards dealt before the all-in show once;
+                  each remaining street is a column — run one up, run two
+                  below it. */}
+              {hand.ritTwice && (
+                <div className="oval__board oval__board--split">
+                  {board.slice(0, sharedCount).map((c, i) => (
+                    <span
+                      className="oval__board-card"
+                      key={`${c}-${i}`}
+                      style={{ animationDelay: `${boardDelays[i] ?? 0}ms` }}
+                    >
+                      <PlayingCard code={c} big />
+                    </span>
+                  ))}
+                  {Array.from({ length: 5 - sharedCount }, (_, k) => {
+                    const i = sharedCount + k;
+                    const c1 = board[i];
+                    const c2 = hand.secondBoard?.[i];
+                    return (
+                      <span className="oval__ritcol" key={`col-${i}`}>
+                        {c1 ? (
+                          <span
+                            className="oval__board-card"
+                            style={{ animationDelay: `${boardDelays[i] ?? 0}ms` }}
+                          >
+                            <PlayingCard code={c1} big />
+                          </span>
+                        ) : (
+                          <span className="oval__board-slot" aria-hidden="true" />
+                        )}
+                        {c2 ? (
+                          <span
+                            className="oval__board-card oval__board-card--run2"
+                            style={{ animationDelay: `${rit2Delays[k] ?? 0}ms` }}
+                          >
+                            <PlayingCard code={c2} big />
+                          </span>
+                        ) : (
+                          <span className="oval__board-slot" aria-hidden="true" />
+                        )}
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             </>
@@ -734,6 +791,12 @@ export default function TablePage({ token, user, onUser }) {
               isStraddler={Boolean(
                 handRunning && hand.street === 'preflop' && seat && hand.straddler === seat.userId
               )}
+              postedBlind={Boolean(
+                handRunning &&
+                  hand.street === 'preflop' &&
+                  seat &&
+                  handPlayerOf(seat.userId)?.deadBlind
+              )}
               hasNote={seat ? Boolean(notes[seat.userId]) : false}
               onInspect={seat ? () => { setInspectError(''); setInspect(seat.userId); } : undefined}
               onTake={() => { setModalError(''); setBuySeat(i); }}
@@ -754,7 +817,25 @@ export default function TablePage({ token, user, onUser }) {
 
       <footer className="tbl__dock">
         {!seated && <p className="tbl__hint">Pick an open seat to join the game.</p>}
-        {seated && !handRunning && (
+        {sitOut && (
+          <div className="dock__actions">
+            <span className="tbl__hint">You're sitting out.</span>
+            <button
+              type="button"
+              className="act act--brass"
+              disabled={busy || st.seats[mySeatIdx].chips < st.bigBlind}
+              title={
+                st.seats[mySeatIdx].chips < st.bigBlind
+                  ? 'Add chips first — your stack is under a big blind'
+                  : undefined
+              }
+              onClick={() => send('table:sitIn', {})}
+            >
+              Deal me back in
+            </button>
+          </div>
+        )}
+        {seated && !handRunning && !sitOut && (
           <p className="tbl__hint">
             {activeCount >= 2 ? 'Next hand is on the way…' : 'Waiting for another player to sit down.'}
           </p>
@@ -824,7 +905,7 @@ export default function TablePage({ token, user, onUser }) {
             </button>
           </div>
         )}
-        {seated && hand?.phase === 'acting' && !myTurn && (!me || me.folded || me.allIn) && (
+        {seated && hand?.phase === 'acting' && !myTurn && !sitOut && (!me || me.folded || me.allIn) && (
           <p className="tbl__hint">{me && !me.folded ? `Waiting on ${actorName}…` : 'Hand in progress.'}</p>
         )}
         {myTurn && (

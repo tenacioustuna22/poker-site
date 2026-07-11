@@ -44,6 +44,12 @@ export function attachTableSockets(io, manager) {
     return watchers;
   }
   manager.onChange = (tableId) => broadcast(tableId).catch((err) => console.error(err));
+  manager.onAfkCashOut = async (tableId, userId) => {
+    const sockets = await io.in(room(tableId)).fetchSockets().catch(() => []);
+    for (const s of sockets) {
+      if (s.data.userId === userId) s.emit('table:afkCashOut', { tableId });
+    }
+  };
 
   async function hasOtherSocketInRoom(socket, tableId) {
     const sockets = await io.in(room(tableId)).fetchSockets();
@@ -135,6 +141,10 @@ export function attachTableSockets(io, manager) {
         }
       }
       return result;
+    });
+
+    handle('table:sitIn', async (tableId) => {
+      await manager.sitIn(tableId, userId);
     });
 
     handle('table:straddle', async (tableId, { on }) => {

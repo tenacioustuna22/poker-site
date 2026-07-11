@@ -169,10 +169,23 @@
   display: flex;
   gap: 0.45rem;
 }
-.oval__board--twice1 { top: 32%; }
-.oval__board--twice2 { top: 53%; }
 .oval__board-card {
   animation: board-deal 0.75s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+/* Run it twice: shared cards sit on the center line; each remaining street
+   is a column — run one's card above it, run two's below. */
+.oval__board--split { align-items: center; }
+.oval__ritcol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.oval__board-slot {
+  width: 65px;
+  height: 90px;
+  border-radius: 8px;
+  border: 1px dashed rgba(143, 165, 152, 0.3);
+  flex: none;
 }
 @keyframes board-deal {
   from { opacity: 0; transform: translate(-18px, -26px) scale(0.7) rotate(-6deg); }
@@ -195,6 +208,7 @@
 
 .oval__result {
   position: absolute;
+  z-index: 2;
   left: 50%;
   top: 67%;
   transform: translate(-50%, -50%);
@@ -597,13 +611,13 @@
 .preselect .tbl__hint { margin-right: 0.5rem; }
 .preselect__btn {
   font-family: var(--font-body);
-  font-size: 0.82rem;
+  font-size: 0.95rem;
   font-weight: 600;
   color: var(--sage);
   background: rgba(9, 14, 11, 0.6);
   border: 1px solid rgba(143, 165, 152, 0.3);
   border-radius: 999px;
-  padding: 0.5rem 1rem;
+  padding: 0.85rem 1.5rem;
   cursor: pointer;
   transition: border-color 0.18s, color 0.18s, background 0.18s;
 }
@@ -945,6 +959,8 @@
   .pcard--big { width: 55px; height: 77px; }
   .pcard--big b { font-size: 1.25rem; }
   .pcard--big i { font-size: 1.55rem; }
+  .oval__board-slot { width: 55px; height: 77px; }
+  .oval__ritcol { gap: 4px; }
   .dock__amount { width: 4.6rem; font-size: 0.85rem; }
   .tbl__myCards { top: 92%; }
   .tbl__myHand { top: 93%; margin-top: 0; font-size: 0.56rem; }
@@ -958,7 +974,7 @@
 
   .preselect { width: 100%; gap: 0.45rem; }
   .preselect .tbl__hint { flex-basis: 100%; text-align: center; margin: 0 0 0.1rem; }
-  .preselect__btn { flex: 1 1 auto; padding: 0.55rem 0.4rem; font-size: 0.76rem; white-space: nowrap; }
+  .preselect__btn { flex: 1 1 auto; padding: 0.75rem 0.5rem; font-size: 0.84rem; white-space: nowrap; }
 
   /* Chat toggle docks top-right over the empty felt corner; the panel opens
      as a bottom sheet. */

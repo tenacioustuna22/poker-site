@@ -357,3 +357,58 @@ test('empty player-created rooms close themselves; house and seated rooms stay',
   assert.equal(m2.has(ghost.id), false, 'a restart does not resurrect closed rooms');
   m.stop();
 });
+
+test('a run-down clock folds the player and sits them out at the boundary', async () => {
+  // Short next-hand delay so the first hand starts; once the timeout sits
+  // the actor out only one eligible player remains, so no follow-up begins.
+  const m = new TableManager({
+    nextHandDelayMs: 25,
+    actionTimeoutMs: 80,
+    disconnectedTimeoutMs: 80,
+  });
+  await m.init();
+  managers.push(m);
+
+  // Fresh players on a fresh table: earlier tests leave table 1's stacks
+  // unpredictable (the RIT all-in often busts a seat).
+  const carl = await createUser(pool, 'carl', '50.00');
+  const dana = await createUser(pool, 'dana', '50.00');
+  const t = await m.createTable({ name: 'Clock Room', smallBlind: 10, createdBy: carl });
+  await m.sit(t.id, carl, 'carl', 0, 1000);
+  await m.sit(t.id, dana, 'dana', 1, 1000);
+  const table = m.tables.get(t.id);
+
+  // The 80ms clock is too quick to catch mid-hand reliably; assert on the
+  // outcome instead — the hand ends by auto-fold and the actor is sat out.
+  await until(() => table.handComplete() && table.seats.some((s) => s?.sittingOut), 4000);
+  const slacker = table.seats.find((s) => s?.sittingOut);
+  assert.ok(slacker, 'the timed-out actor lost their action');
+
+  await m.sitIn(t.id, slacker.userId);
+  assert.equal(table.getSeat(slacker.userId).sittingOut, false, 'sitIn deals them back');
+  m.stop();
+});
+
+// Last in the file: the AFK sweep cashes the shared table's seats out.
+test('sitting out long enough cashes the player out to their balance', async () => {
+  const m = new TableManager({
+    nextHandDelayMs: 60000,
+    actionTimeoutMs: 5000,
+    disconnectedTimeoutMs: 5000,
+    emptyRoomSweepMs: 25,
+    afkCashOutMs: 60,
+    emptyRoomGraceMs: 600000,
+  });
+  const cashedOut = [];
+  m.onAfkCashOut = (tid, uid) => cashedOut.push(uid);
+  const before = Number(await getBalance(pool, alice));
+  await m.init(); // restored seats sit out from boot
+  managers.push(m);
+  const table = m.tables.get(tableId);
+
+  await until(() => table.getSeat(alice) === null && table.getSeat(bob) === null, 4000);
+  assert.ok(Number(await getBalance(pool, alice)) > before, 'chips became tokens');
+  assert.equal(await getSeat(pool, tableId, alice), null, 'the DB seat is gone too');
+  assert.ok(cashedOut.includes(alice), 'the hook fired for the sleeper');
+  m.stop();
+});

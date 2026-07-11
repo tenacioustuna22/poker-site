@@ -327,3 +327,85 @@ test('both all-in players leaving mid-offer resolves to once without a crash', (
   const total = t.settlements.reduce((s, x) => s + x.chips, 0);
   assert.equal(total, 4000, 'chips conserved through the double leave');
 });
+
+test('sitting into a game under way posts a blind up front', () => {
+  const t = makeTable();
+  // Spread seats so the newcomer lands outside the blinds next hand.
+  t.sit(0, { userId: 'alice', nickname: 'Alice', chips: 2000 });
+  t.sit(3, { userId: 'bob', nickname: 'Bob', chips: 2000 });
+  t.sit(6, { userId: 'cara', nickname: 'Cara', chips: 2000 });
+  t.startHand(); // btn 0, sb 3, bb 6
+  playCheckdown(t);
+
+  t.sit(1, { userId: 'dave', nickname: 'Dave', chips: 2000 });
+  assert.equal(t.seats[1].owesBlind, true, 'joining mid-game owes a blind');
+
+  t.startHand(); // btn 3, sb 6, bb 0 — dave is in the field
+  const dave = t.hand.players.find((p) => p.id === 'dave');
+  assert.equal(dave.contributed, 20, 'the owed blind went in dead');
+  assert.equal(dave.streetContributed, 0);
+  assert.equal(t.seats[1].owesBlind, false, 'debt settled');
+  playCheckdown(t);
+  const total = t.seats.filter(Boolean).reduce((s, x) => s + x.chips, 0);
+  assert.equal(total, 8000, 'the ante stayed on the table');
+});
+
+test('the big blind passing a sat-out seat costs a blind on return', () => {
+  const t = makeTable();
+  t.sit(0, { userId: 'alice', nickname: 'Alice', chips: 2000 });
+  t.sit(3, { userId: 'bob', nickname: 'Bob', chips: 2000 });
+  t.sit(6, { userId: 'cara', nickname: 'Cara', chips: 2000 });
+  t.startHand(); // btn 0, sb 3, bb 6
+  playCheckdown(t);
+
+  t.setConnected('bob', false); // bob steps away between hands
+  t.startHand(); // heads-up: btn/sb 6, bb 0 — the walk 6→0 skips nobody
+  assert.equal(t.seats[3].owesBlind, false, 'the blind has not passed bob yet');
+  playCheckdown(t);
+
+  t.startHand(); // heads-up: btn/sb 0, bb 6 — the blind walks past seat 3
+  assert.equal(t.seats[3].owesBlind, true, 'bob missed his big blind');
+  playCheckdown(t);
+
+  t.setConnected('bob', true);
+  t.startHand();
+  const bob = t.hand.players.find((p) => p.id === 'bob');
+  assert.equal(bob.contributed >= 20, true);
+  assert.equal(bob.streetContributed === 0 || bob.contributed > 20, true, 'dead unless he owes a live blind');
+  assert.equal(t.seats[3].owesBlind, false);
+});
+
+test('a timed-out clock sits the player out; sitIn deals them back', () => {
+  const t = makeTable();
+  t.sit(0, { userId: 'alice', nickname: 'Alice', chips: 2000 });
+  t.sit(1, { userId: 'bob', nickname: 'Bob', chips: 2000 });
+  t.startHand();
+  const actor = t.hand.currentActorId();
+  t.autoAct(actor); // the manager's expired clock folds them
+  assert.equal(t.handComplete(), true);
+  assert.equal(t.getSeat(actor).sittingOut, true, 'timeout costs the seat its action');
+  assert.ok(t.getSeat(actor).sitOutSince > 0);
+
+  t.sitIn(actor);
+  assert.equal(t.getSeat(actor).sittingOut, false);
+  assert.equal(t.getSeat(actor).sitOutSince, null);
+});
+
+test('acting by hand later in the hand forgives an earlier timeout', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.startHand();
+  // Everyone sees a flop, then the first flop actor times out on a check.
+  t.act('alice', { type: 'call' });
+  t.act('bob', { type: 'call' });
+  t.act('cara', { type: 'check' });
+  assert.equal(t.hand.street, 'flop');
+  const flopActor = t.hand.currentActorId();
+  t.autoAct(flopActor); // clock ran out, but check keeps them in the hand
+  assert.equal(t.getSeat(flopActor).timedOut, true);
+
+  // They act for themselves on a later street — no sit-out at the boundary.
+  playCheckdown(t);
+  assert.equal(t.handComplete(), true);
+  assert.equal(t.getSeat(flopActor).sittingOut, false, 'the manual action proved they are present');
+});

@@ -12,6 +12,7 @@ export class Table {
     this.sevenDeuce = Boolean(sevenDeuce);
     this.seats = Array(maxSeats).fill(null);
     this.button = -1;
+    this.lastBbSeat = null;
     this.hand = null;
     this.settlements = [];
   }
@@ -42,9 +43,12 @@ export class Table {
       nickname,
       chips,
       sittingOut: true,
+      sitOutSince: Date.now(),
       connected: false,
       pendingLeave: false,
       straddleNext: false,
+      owesBlind: false,
+      timedOut: false,
     };
   }
 
@@ -62,10 +66,36 @@ export class Table {
       nickname,
       chips,
       sittingOut: false,
+      sitOutSince: null,
       connected: true,
       pendingLeave: false,
       straddleNext: false,
+      // Joining a game already under way costs a big blind up front, the
+      // same as coming back after the blinds passed you by.
+      owesBlind: this.button !== -1,
+      timedOut: false,
     };
+  }
+
+  #sitOut(seat) {
+    if (seat.sittingOut) return;
+    seat.sittingOut = true;
+    seat.sitOutSince = Date.now();
+  }
+
+  #sitIn(seat) {
+    seat.sittingOut = false;
+    seat.sitOutSince = null;
+  }
+
+  // The way back in after a timeout (or any deliberate sit-out) for a player
+  // who never lost their socket.
+  sitIn(userId) {
+    const seat = this.seats[this.#seatOf(userId)];
+    if (!seat) throw new Error('Not seated at this table');
+    if (seat.chips < this.bigBlind) throw new Error('Add chips to get dealt back in');
+    seat.timedOut = false;
+    this.#sitIn(seat);
   }
 
   // Sticky: stays armed until toggled off, and fires whenever this player is
@@ -86,6 +116,8 @@ export class Table {
   respondRit(userId, twice) {
     if (!this.hand) throw new Error('No hand in progress');
     this.hand.respondRit(userId, twice);
+    const seat = this.seats[this.#seatOf(userId)];
+    if (seat) seat.timedOut = false;
     this.#afterEngineMoves();
   }
 
@@ -109,7 +141,7 @@ export class Table {
       throw new Error(`Stack cannot exceed the maximum buy-in of ${this.maxBuyIn}`);
     }
     seat.chips += amount;
-    if (seat.chips >= this.bigBlind) seat.sittingOut = false;
+    if (seat.chips >= this.bigBlind) this.#sitIn(seat);
   }
 
   leave(userId) {
@@ -143,11 +175,11 @@ export class Table {
     if (!seat) return;
     seat.connected = connected;
     if (connected) {
-      if (seat.chips >= this.bigBlind) seat.sittingOut = false;
+      if (seat.chips >= this.bigBlind) this.#sitIn(seat);
     } else if (!this.#inRunningHand(userId)) {
       // Mid-hand disconnects stay dealt in; between hands they sit out so
       // they are never blinded off while away.
-      seat.sittingOut = true;
+      this.#sitOut(seat);
     }
   }
 
@@ -171,10 +203,29 @@ export class Table {
 
     this.button = this.#nextButton(eligible);
     const buttonPos = eligible.indexOf(this.button);
+
+    // Seats the big blind passes while their player sits out owe a blind on
+    // return; the walk from the previous BB seat to this hand's marks them.
+    const bbSeat =
+      eligible.length === 2
+        ? eligible[(buttonPos + 1) % 2]
+        : eligible[(buttonPos + 2) % eligible.length];
+    if (this.lastBbSeat !== null) {
+      for (let step = 1; step <= this.maxSeats; step++) {
+        const idx = (this.lastBbSeat + step) % this.maxSeats;
+        if (idx === bbSeat) break;
+        const s = this.seats[idx];
+        if (s && !eligible.includes(idx)) s.owesBlind = true;
+      }
+    }
+    this.lastBbSeat = bbSeat;
+
     const players = eligible.map((i) => ({
       id: this.seats[i].userId,
       stack: this.seats[i].chips,
+      deadBlind: this.seats[i].owesBlind,
     }));
+    for (const i of eligible) this.seats[i].owesBlind = false;
 
     let straddle = false;
     if (eligible.length >= 3) {
@@ -206,11 +257,17 @@ export class Table {
   act(userId, action) {
     if (!this.hand || this.hand.phase === 'complete') throw new Error('No hand in progress');
     this.hand.act(userId, action);
+    const seat = this.seats[this.#seatOf(userId)];
+    if (seat) seat.timedOut = false;
     this.#afterEngineMoves();
   }
 
+  // Only the manager's expired clock lands here, so it doubles as the
+  // AFK signal: the hand boundary sits this player out.
   autoAct(userId) {
     if (!this.hand || this.hand.currentActorId() !== userId) return false;
+    const seat = this.seats[this.#seatOf(userId)];
+    if (seat) seat.timedOut = true;
     const legal = this.hand.legalActions(userId);
     this.hand.act(userId, legal.check ? { type: 'check' } : { type: 'fold' });
     this.#afterEngineMoves();
@@ -250,7 +307,10 @@ export class Table {
       if (idx === -1) continue;
       const seat = this.seats[idx];
       seat.chips = p.stack;
-      if (seat.chips < this.bigBlind || !seat.connected) seat.sittingOut = true;
+      // A timed-out clock means an empty chair: sit them out until they ask
+      // back in, so the table isn't held hostage hand after hand.
+      if (seat.chips < this.bigBlind || !seat.connected || seat.timedOut) this.#sitOut(seat);
+      seat.timedOut = false;
       if (seat.pendingLeave) {
         this.seats[idx] = null;
         this.settlements.push({ userId: p.id, chips: p.stack });

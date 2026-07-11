@@ -25,6 +25,7 @@ export class Hand {
       folded: false,
       allIn: false,
       needsAction: false,
+      deadBlind: Boolean(p.deadBlind),
     }));
     this.sevenDeuce = Boolean(sevenDeuce);
     this.button = button;
@@ -69,6 +70,20 @@ export class Hand {
       this.straddler = this.players[utgIdx].id;
       this.currentBet = this.bigBlind * 2;
       lastToAct = utgIdx;
+    }
+
+    // A missed big blind is paid back as a dead ante: into the pot, but no
+    // credit toward calling. Players posting a real blind this hand are square.
+    this.players[sbIdx].deadBlind = false;
+    this.players[bbIdx].deadBlind = false;
+    for (let i = 0; i < n; i++) {
+      const p = this.players[i];
+      if (!p.deadBlind) continue;
+      const amount = Math.min(p.stack, this.bigBlind);
+      p.stack -= amount;
+      p.contributed += amount;
+      if (p.stack === 0) p.allIn = true;
+      this.events.push({ type: 'blind', playerId: p.id, label: 'missed blind', amount });
     }
 
     for (let i = 0; i < n; i++) {
@@ -232,7 +247,29 @@ export class Hand {
     if (this.actor === -1) this.#finishStreet();
   }
 
+  // The uncalled portion of a bet goes straight back to the bettor's stack
+  // the moment the round closes — chips no one can contest never sit in the
+  // pot. An excess only exists when everyone else is folded or all-in (an
+  // active player would still owe action), so this never precedes betting.
+  #refundUncalled() {
+    const unfolded = this.#unfoldedPlayers();
+    let top = unfolded[0];
+    for (const p of unfolded) if (p.contributed > top.contributed) top = p;
+    let matched = 0;
+    for (const p of this.players) {
+      if (p !== top && p.contributed > matched) matched = p.contributed;
+    }
+    const excess = top.contributed - matched;
+    if (excess <= 0) return;
+    top.contributed -= excess;
+    top.streetContributed = Math.max(0, top.streetContributed - excess);
+    top.stack += excess;
+    if (top.allIn && top.stack > 0) top.allIn = false;
+    this.events.push({ type: 'refund', playerId: top.id, amount: excess });
+  }
+
   #finishStreet() {
+    this.#refundUncalled();
     if (this.street === 'river') {
       this.#showdown();
       return;
@@ -515,6 +552,8 @@ export class Hand {
       straddler: this.straddler,
       board: this.board.map(cardToString),
       secondBoard: this.secondBoard ? this.secondBoard.map(cardToString) : null,
+      ritTwice: this.ritTwice,
+      sharedCount: this.sharedCount,
       ritOffer:
         this.phase === 'ritOffer'
           ? {
@@ -532,6 +571,7 @@ export class Hand {
         streetContributed: p.streetContributed,
         folded: p.folded,
         allIn: p.allIn,
+        deadBlind: p.deadBlind,
         hole:
           p.id === viewerId || (this.phase === 'complete' && !p.folded && this.result?.reason === 'showdown')
             ? p.hole.map(cardToString)
