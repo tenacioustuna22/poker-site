@@ -200,7 +200,9 @@ export async function userHands(userId, limit = 25) {
 }
 
 export async function loadTables() {
-  const { rows: tables } = await pool.query(`SELECT * FROM tables ORDER BY id`);
+  const { rows: tables } = await pool.query(
+    `SELECT * FROM tables WHERE closed_at IS NULL ORDER BY id`
+  );
   const { rows: seats } = await pool.query(
     `SELECT ts.*, u.username FROM table_seats ts JOIN users u ON u.id = ts.user_id`
   );
@@ -229,6 +231,12 @@ export async function createTable(def) {
     ]
   );
   return rows[0];
+}
+
+// Soft delete: the row stays so hands/hand_players (which cascade off
+// tables) keep feeding hand history and the leaderboard.
+export async function closeTable(tableId) {
+  await pool.query(`UPDATE tables SET closed_at = now() WHERE id = $1`, [tableId]);
 }
 
 export async function seedTables(defs) {

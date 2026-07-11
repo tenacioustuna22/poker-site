@@ -9,7 +9,7 @@ export default function tablesRouter(manager) {
   });
 
   router.post('/', requireAuth, async (req, res) => {
-    const { name, smallBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn } = req.body ?? {};
+    const { name, smallBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn, maxSeats } = req.body ?? {};
     try {
       const table = await manager.createTable({
         name,
@@ -18,6 +18,7 @@ export default function tablesRouter(manager) {
         sevenDeuce,
         minBuyIn,
         maxBuyIn,
+        maxSeats,
         createdBy: req.userId,
       });
       return res.status(201).json({ table });

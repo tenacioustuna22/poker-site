@@ -306,3 +306,54 @@ test('only the table creator can kick, and the kicked player is cashed out', asy
   );
   m.stop();
 });
+
+test('createTable honors a table size and rejects out-of-range ones', async () => {
+  const m = await newManager();
+  m.stop();
+  const t = await m.createTable({ name: 'Full Ring', smallBlind: 10, maxSeats: 12, createdBy: alice });
+  assert.equal(t.maxSeats, 12);
+  assert.equal(m.tables.get(t.id).seats.length, 12);
+  const heads = await m.createTable({ name: 'Heads Up', smallBlind: 10, maxSeats: 2, createdBy: alice });
+  assert.equal(heads.maxSeats, 2);
+  await assert.rejects(
+    m.createTable({ name: 'Solo', smallBlind: 10, maxSeats: 1, createdBy: alice }),
+    /between 2 and 12/
+  );
+  await assert.rejects(
+    m.createTable({ name: 'Stadium', smallBlind: 10, maxSeats: 13, createdBy: alice }),
+    /between 2 and 12/
+  );
+  await assert.rejects(
+    m.createTable({ name: 'Fraction', smallBlind: 10, maxSeats: 8.5, createdBy: alice }),
+    /between 2 and 12/
+  );
+});
+
+test('empty player-created rooms close themselves; house and seated rooms stay', async () => {
+  const m = new TableManager({
+    nextHandDelayMs: 60000,
+    actionTimeoutMs: 5000,
+    disconnectedTimeoutMs: 5000,
+    emptyRoomGraceMs: 80,
+    emptyRoomSweepMs: 25,
+  });
+  await m.init();
+  managers.push(m);
+
+  const ghost = await m.createTable({ name: 'Ghost Town', smallBlind: 10, createdBy: alice });
+  const busy = await m.createTable({ name: 'Busy Corner', smallBlind: 10, createdBy: alice });
+  await m.sit(busy.id, alice, 'alice', 0, 1000);
+
+  await until(() => !m.has(ghost.id), 3000);
+  assert.ok(m.has(busy.id), 'a seated room stays open');
+  assert.ok(m.has(tableId), 'house rooms never close');
+  assert.ok(!m.listTables().some((t) => t.id === ghost.id));
+
+  const { rows } = await pool.query(`SELECT closed_at FROM tables WHERE id = $1`, [ghost.id]);
+  assert.notEqual(rows[0].closed_at, null, 'closed in the DB, not deleted');
+
+  const m2 = await newManager();
+  m2.stop();
+  assert.equal(m2.has(ghost.id), false, 'a restart does not resurrect closed rooms');
+  m.stop();
+});

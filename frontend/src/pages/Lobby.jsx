@@ -33,6 +33,7 @@ function CreateGameModal({ token, user, onClose }) {
   const [smallBlind, setSmallBlind] = useState(10);
   const [minBuy, setMinBuy] = useState('10');
   const [maxBuy, setMaxBuy] = useState('40');
+  const [seats, setSeats] = useState(8);
   const [isPrivate, setIsPrivate] = useState(false);
   const [sevenDeuce, setSevenDeuce] = useState(false);
   const [error, setError] = useState('');
@@ -56,6 +57,7 @@ function CreateGameModal({ token, user, onClose }) {
         sevenDeuce,
         minBuyIn: Math.round(Number(minBuy) * 100),
         maxBuyIn: Math.round(Number(maxBuy) * 100),
+        maxSeats: seats,
       });
       navigate(`/table/${table.id}`);
     } catch (err) {
@@ -68,7 +70,7 @@ function CreateGameModal({ token, user, onClose }) {
     <div className="modal" role="dialog" aria-modal="true" aria-label="Create a game">
       <form className="modal__card" onSubmit={submit}>
         <h2 className="modal__title">Create a game</h2>
-        <p className="modal__note">No Limit Hold ’Em, up to 8 seats, zero rake.</p>
+        <p className="modal__note">No Limit Hold ’Em, zero rake.</p>
 
         <label className="field create__field">
           <span className="field__label">Game name</span>
@@ -121,6 +123,24 @@ function CreateGameModal({ token, user, onClose }) {
           <p className="create__hint">
             Anywhere from {fmt(smallBlind * 2 * 10)} to {fmt(smallBlind * 2 * 1000)} tokens.
           </p>
+        </div>
+
+        <div className="field create__field">
+          <span className="field__label">Seats</span>
+          <div className="create__seats">
+            <input
+              className="create__seatsSlider"
+              type="range"
+              min={2}
+              max={12}
+              step={1}
+              value={seats}
+              onChange={(e) => setSeats(Number(e.target.value))}
+              aria-label="Maximum players"
+            />
+            <span className="create__seatsVal">{seats}</span>
+          </div>
+          <p className="create__hint">Up to {seats} players at the table.</p>
         </div>
 
         <div className="field create__field">
@@ -667,7 +687,7 @@ function LeaderboardCard({ token, user }) {
         <div className={`lb__row ${r.id === user.id ? 'lb__row--me' : ''}`} key={r.id}>
           <span className="lb__rank">{i + 1}</span>
           <span className="lb__name">{r.username}</span>
-          <span className="lb__hands">{r.hands}h</span>
+          <span className="lb__hands" title="Hands played">{r.hands} hands</span>
           <b className={r.net > 0 ? 'lb__net--up' : r.net < 0 ? 'lb__net--down' : ''}>
             {r.net > 0 ? '+' : ''}{fmt(r.net)}
           </b>

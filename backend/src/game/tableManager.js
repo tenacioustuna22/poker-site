@@ -25,7 +25,9 @@ export class TableManager {
     timeBankMs = 60000,
     timeBankChunkMs = 15000,
     ritOfferMs = 12000,
-    runoutStepMs = 1300,
+    runoutStepMs = 1600,
+    emptyRoomGraceMs = 5 * 60000,
+    emptyRoomSweepMs = 60000,
   } = {}) {
     this.actionTimeoutMs = actionTimeoutMs;
     this.disconnectedTimeoutMs = disconnectedTimeoutMs;
@@ -34,6 +36,10 @@ export class TableManager {
     this.timeBankChunkMs = timeBankChunkMs;
     this.ritOfferMs = ritOfferMs;
     this.runoutStepMs = runoutStepMs;
+    this.emptyRoomGraceMs = emptyRoomGraceMs;
+    this.emptyRoomSweepMs = emptyRoomSweepMs;
+    this.emptySince = new Map();
+    this.sweepTimer = null;
     this.timeBanks = new Map();
     this.tables = new Map();
     this.meta = new Map();
@@ -43,6 +49,7 @@ export class TableManager {
     this.nextHandTimers = new Map();
     this.onChange = null;
     this.draining = false;
+    this.stopped = false;
   }
 
   // Deploy drain: no new hands start, live hands play out (action timeouts
@@ -76,6 +83,44 @@ export class TableManager {
         });
       }
     }
+    this.sweepTimer = setInterval(() => this.#sweepEmptyRooms(), this.emptyRoomSweepMs);
+    this.sweepTimer.unref?.();
+  }
+
+  // Player-created rooms that sit empty past the grace period close
+  // themselves; the three house rooms (no creator) always stay open.
+  #sweepEmptyRooms() {
+    const now = Date.now();
+    for (const [tableId, table] of this.tables) {
+      if (!this.meta.get(tableId)?.createdBy) continue;
+      if (table.seats.some(Boolean) || table.handRunning()) {
+        this.emptySince.delete(tableId);
+        continue;
+      }
+      const since = this.emptySince.get(tableId);
+      if (since === undefined) {
+        this.emptySince.set(tableId, now);
+      } else if (now - since >= this.emptyRoomGraceMs) {
+        this.#closeRoom(tableId);
+      }
+    }
+  }
+
+  #closeRoom(tableId) {
+    this.#run(tableId, async () => {
+      const table = this.tables.get(tableId);
+      if (!table || table.seats.some(Boolean) || table.handRunning()) return;
+      await store.closeTable(tableId);
+      clearTimeout(this.actionTimers.get(tableId));
+      clearTimeout(this.nextHandTimers.get(tableId));
+      this.actionTimers.delete(tableId);
+      this.actionDeadlines.delete(tableId);
+      this.nextHandTimers.delete(tableId);
+      this.tables.delete(tableId);
+      this.meta.delete(tableId);
+      this.emptySince.delete(tableId);
+      log.info({ tableId, name: table.name }, 'empty room closed');
+    }).catch((err) => log.error({ tableId, err: err.message }, 'room close failed'));
   }
 
   #registerTable(row) {
@@ -98,7 +143,7 @@ export class TableManager {
     return table;
   }
 
-  async createTable({ name, smallBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn, createdBy }) {
+  async createTable({ name, smallBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn, maxSeats, createdBy }) {
     const trimmed = (name ?? '').trim();
     if (trimmed.length < 3 || trimmed.length > 40) {
       throw new Error('Game name must be 3-40 characters');
@@ -122,12 +167,17 @@ export class TableManager {
         `Buy-ins must be between ${(bigBlind * 10) / 100} and ${(bigBlind * 1000) / 100} tokens, with min at or below max`
       );
     }
+    const seats = maxSeats == null ? 8 : Number(maxSeats);
+    if (!Number.isInteger(seats) || seats < 2 || seats > 12) {
+      throw new Error('A table seats between 2 and 12 players');
+    }
     const def = {
       name: trimmed,
       smallBlind,
       bigBlind,
       minBuyIn: min,
       maxBuyIn: max,
+      maxSeats: seats,
       isPrivate: Boolean(isPrivate),
       sevenDeuce: Boolean(sevenDeuce),
       createdBy,
@@ -156,11 +206,16 @@ export class TableManager {
     return null;
   }
 
+  // Terminal: in-flight queue tasks may still land after this, but the
+  // stopped flag keeps them from re-arming timers and dealing on.
   stop() {
+    this.stopped = true;
     for (const t of this.actionTimers.values()) clearTimeout(t);
     for (const t of this.nextHandTimers.values()) clearTimeout(t);
     this.actionTimers.clear();
     this.nextHandTimers.clear();
+    clearInterval(this.sweepTimer);
+    this.sweepTimer = null;
   }
 
   has(tableId) {
@@ -408,6 +463,7 @@ export class TableManager {
   }
 
   #armTimers(table, usingBank = false, bankDelay = 0) {
+    if (this.stopped) return;
     clearTimeout(this.actionTimers.get(table.id));
     this.actionTimers.delete(table.id);
     this.actionDeadlines.delete(table.id);

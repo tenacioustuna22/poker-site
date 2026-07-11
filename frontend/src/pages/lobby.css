@@ -389,11 +389,29 @@
 .create__field { margin-bottom: 1rem; }
 .create__buyins {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 0.45rem;
   align-items: center;
 }
+.create__buyins .field__input { width: 100%; min-width: 0; }
 .create__buyins-sep { color: var(--ink-dim); }
+.create__seats {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.create__seatsSlider {
+  flex: 1;
+  accent-color: var(--brass);
+}
+.create__seatsSlider:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+.create__seatsVal {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.6rem;
+  text-align: right;
+}
 .create__stakes {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

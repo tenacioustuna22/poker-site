@@ -71,7 +71,7 @@ export function attachTableSockets(io, manager) {
         try {
           const tableId = Number(payload?.tableId);
           if (!manager.has(tableId)) throw new Error('Table not found');
-          ack({ ok: true, ...((await fn(tableId, payload ?? {})) ?? {}) });
+          ack({ ok: true, ...(await fn(tableId, payload ?? {})) });
         } catch (err) {
           ack({ ok: false, error: err.message });
         }

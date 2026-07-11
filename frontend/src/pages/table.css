@@ -140,6 +140,7 @@
   border-radius: 999px;
   padding: 0.3rem 0.9rem;
 }
+.oval__pot--high { top: 14%; }
 .oval__pot-label {
   font-family: var(--font-mono);
   font-size: 0.62rem;
@@ -168,10 +169,10 @@
   display: flex;
   gap: 0.45rem;
 }
-.oval__board--twice1 { top: 34%; }
-.oval__board--twice2 { top: 51%; }
+.oval__board--twice1 { top: 32%; }
+.oval__board--twice2 { top: 53%; }
 .oval__board-card {
-  animation: board-deal 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: board-deal 0.75s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 @keyframes board-deal {
   from { opacity: 0; transform: translate(-18px, -26px) scale(0.7) rotate(-6deg); }
@@ -520,13 +521,13 @@
 }
 .pcard--red { color: #B23B2E; }
 .pcard--big {
-  width: 54px;
-  height: 75px;
-  border-radius: 7px;
-  padding: 4px 6px;
+  width: 65px;
+  height: 90px;
+  border-radius: 8px;
+  padding: 5px 7px;
 }
-.pcard--big b { font-size: 1.2rem; }
-.pcard--big i { font-size: 1.5rem; }
+.pcard--big b { font-size: 1.45rem; }
+.pcard--big i { font-size: 1.8rem; }
 
 .pcard--back {
   background:
@@ -538,7 +539,7 @@
 .tbl__myCards {
   position: absolute;
   left: 50%;
-  top: 92%;
+  top: 95%;
   transform: translate(-50%, -100%);
   display: flex;
   gap: 0.3rem;
@@ -672,6 +673,23 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
+}
+.dock__amount {
+  width: 5.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ivory);
+  background: rgba(9, 14, 11, 0.6);
+  border: 1px solid rgba(143, 165, 152, 0.3);
+  border-radius: 10px;
+  padding: 0.35rem 0.55rem;
+}
+.dock__amount:focus-visible {
+  outline: none;
+  border-color: var(--brass);
+  box-shadow: 0 0 0 3px rgba(184, 145, 47, 0.18);
 }
 .dock__slider {
   flex: 1;
@@ -924,10 +942,11 @@
   .pcard { width: 27px; height: 38px; }
   .pcard b { font-size: 0.66rem; }
   .pcard i { font-size: 0.78rem; }
-  .pcard--big { width: 46px; height: 64px; }
-  .pcard--big b { font-size: 1.05rem; }
-  .pcard--big i { font-size: 1.3rem; }
-  .tbl__myCards { top: 90%; }
+  .pcard--big { width: 55px; height: 77px; }
+  .pcard--big b { font-size: 1.25rem; }
+  .pcard--big i { font-size: 1.55rem; }
+  .dock__amount { width: 4.6rem; font-size: 0.85rem; }
+  .tbl__myCards { top: 92%; }
   .tbl__myHand { top: 93%; margin-top: 0; font-size: 0.56rem; }
   .seat__tag { white-space: nowrap; }
 

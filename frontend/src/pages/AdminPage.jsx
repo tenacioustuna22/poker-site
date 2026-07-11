@@ -34,7 +34,8 @@ function AdjustModal({ token, player, onDone, onClose }) {
         <p className="modal__note">
           Holds {Number(player.token_balance).toFixed(2)} tokens
           {Number(player.chips_in_play) > 0 ? ` plus ${fmt(player.chips_in_play)} in chips at a table` : ''}.
-          Every change lands in their transaction history.
+          Use <b>+ Give</b> to hand out tokens and <b>− Remove</b> when someone cashes out with
+          you. Every change lands in their transaction history.
         </p>
         <label className="field create__field">
           <span className="field__label">Amount (tokens)</span>

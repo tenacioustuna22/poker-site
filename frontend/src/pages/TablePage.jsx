@@ -6,20 +6,25 @@ import { sounds, isMuted, setMuted } from '../sounds';
 import { getNotes, saveNote } from '../api';
 import './table.css';
 
-const SLOTS = [
-  [50, 103], [13, 92], [-1, 50], [13, 8], [50, -4], [87, 8], [101, 50], [87, 92],
-];
-// Same seat order on a portrait felt: me at the bottom, opponents arcing
-// over the top, pulled inboard so bubbles stay on a narrow screen.
-const SLOTS_PORTRAIT = [
-  [50, 101], [12, 87], [8, 56], [15, 25], [50, 8], [85, 25], [92, 56], [88, 87],
-];
+// Seats sit on an ellipse around the felt, me at the bottom (90°), the rest
+// evenly spaced — symmetric for any table size. The portrait ring is pulled
+// inboard so bubbles stay on a narrow screen.
+const ringSlots = (n, compact) =>
+  Array.from({ length: n }, (_, i) => {
+    const a = (Math.PI / 180) * (90 + (i * 360) / n);
+    const c = Math.cos(a);
+    // Portrait squares the ring off sideways (superellipse) so diagonal
+    // seats hug the rail instead of crowding the centered hole cards.
+    return compact
+      ? [50 + 42 * Math.sign(c) * Math.sqrt(Math.abs(c)), 54.5 + 46.5 * Math.sin(a)]
+      : [50 + 51 * c, 50 + 53.5 * Math.sin(a)];
+  });
 const lerp = (a, b, t) => a + (b - a) * t;
 const toward = ([x, y], t) => [lerp(x, 50, t), lerp(y, 50, t)];
 
 const POT_POS = [50, 24];
-const slotAt = (i, rot, n, slots = SLOTS) => slots[((i - rot + n) % n) % 8];
-const betPosAt = (i, rot, n, slots = SLOTS) => toward(slotAt(i, rot, n, slots), 0.52);
+const slotAt = (i, rot, n, slots) => slots[(i - rot + n) % n];
+const betPosAt = (i, rot, n, slots) => toward(slotAt(i, rot, n, slots), 0.52);
 
 function useCompact() {
   const [compact, setCompact] = useState(
@@ -52,6 +57,25 @@ function PlayingCard({ code, big = false }) {
       <i>{SUIT_GLYPH[suit]}</i>
     </span>
   );
+}
+
+// Board cards animate in relative to their own arrival, so each card's delay
+// is pinned when it is dealt and never recomputed — a re-render mid-flip
+// (the clock ticks every 200ms) must not touch an in-flight animation.
+function useDealDelays(cards, stepMs) {
+  const ref = useRef({ key: '', delays: [] });
+  const key = cards.join(' ');
+  if (ref.current.key !== key) {
+    const prevCards = ref.current.key ? ref.current.key.split(' ') : [];
+    const grew = cards.length > prevCards.length && prevCards.every((c, i) => cards[i] === c);
+    const delays = cards.map((_, i) =>
+      grew && i < prevCards.length
+        ? ref.current.delays[i]
+        : (i - (grew ? prevCards.length : 0)) * stepMs
+    );
+    ref.current = { key, delays };
+  }
+  return ref.current.delays;
 }
 
 // Ticks only while someone is on the clock.
@@ -234,7 +258,6 @@ export default function TablePage({ token, user, onUser }) {
   const navigate = useNavigate();
   const socketRef = useRef(null);
   const compact = useCompact();
-  const slots = compact ? SLOTS_PORTRAIT : SLOTS;
   const [st, setSt] = useState(null);
   const [toast, setToast] = useState('');
   const [notice, setNotice] = useState('');
@@ -244,6 +267,7 @@ export default function TablePage({ token, user, onUser }) {
   const [modalError, setModalError] = useState('');
   const [busy, setBusy] = useState(false);
   const [raiseTo, setRaiseTo] = useState(0);
+  const [raiseDraft, setRaiseDraft] = useState('');
   const [preselect, setPreselect] = useState(null);
   const armedCall = useRef(0);
   const [muted, setMutedState] = useState(isMuted());
@@ -263,6 +287,8 @@ export default function TablePage({ token, user, onUser }) {
   const [mutedUsers, setMutedUsers] = useState(
     () => new Set(JSON.parse(localStorage.getItem('nrc-muted-users') ?? '[]'))
   );
+  const seatCount = st?.seats.length ?? 8;
+  const slots = useMemo(() => ringSlots(seatCount, compact), [seatCount, compact]);
 
   useEffect(() => {
     const socket = connectSocket(token);
@@ -407,7 +433,10 @@ export default function TablePage({ token, user, onUser }) {
 
   const minRaise = legal?.raise ? legal.raise.minTo : 0;
   useEffect(() => {
-    if (myTurn && legal?.raise) setRaiseTo(legal.raise.minTo);
+    if (myTurn && legal?.raise) {
+      setRaiseTo(legal.raise.minTo);
+      setRaiseDraft(String(legal.raise.minTo / 100));
+    }
   }, [myTurn, minRaise]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A pre-selected action fires the moment the turn arrives. It lives only in
@@ -433,11 +462,8 @@ export default function TablePage({ token, user, onUser }) {
 
   // Only cards that just arrived animate in; on a fresh join the whole board
   // deals through in sequence.
-  const boardLen = hand?.board.length ?? 0;
-  const prevBoardLen = useRef(0);
-  useEffect(() => {
-    prevBoardLen.current = boardLen;
-  }, [boardLen]);
+  const boardDelays = useDealDelays(hand?.board ?? [], 450);
+  const secondBoardDelays = useDealDelays(hand?.secondBoard ?? [], 450);
 
   const acting = handRunning ? st.acting : null;
   const clockNow = useNow(Boolean(acting));
@@ -501,7 +527,7 @@ export default function TablePage({ token, user, onUser }) {
 
   const n = st.seats.length;
   const rot = seated ? mySeatIdx : 0;
-  const slotFor = (i) => slots[((i - rot + n) % n) % 8];
+  const slotFor = (i) => slots[(i - rot + n) % n];
   const handPlayerOf = (userId) => hand?.players.find((p) => p.id === userId) ?? null;
   const me = handPlayerOf(user.id);
   const myToCall = handRunning && me
@@ -606,7 +632,7 @@ export default function TablePage({ token, user, onUser }) {
 
           {hand && (
             <>
-              <div className="oval__pot">
+              <div className={`oval__pot ${hand.secondBoard ? 'oval__pot--high' : ''}`}>
                 <span className="oval__pot-label">Pot</span>
                 <span className="oval__pot-amount">{fmt(hand.pot)}</span>
               </div>
@@ -615,7 +641,7 @@ export default function TablePage({ token, user, onUser }) {
                   <span
                     className="oval__board-card"
                     key={`${c}-${i}`}
-                    style={{ animationDelay: `${Math.max(0, i - prevBoardLen.current) * 260}ms` }}
+                    style={{ animationDelay: `${boardDelays[i] ?? 0}ms` }}
                   >
                     <PlayingCard code={c} big />
                   </span>
@@ -627,7 +653,7 @@ export default function TablePage({ token, user, onUser }) {
                     <span
                       className="oval__board-card"
                       key={`r2-${c}-${i}`}
-                      style={{ animationDelay: `${i * 260}ms` }}
+                      style={{ animationDelay: `${secondBoardDelays[i] ?? 0}ms` }}
                     >
                       <PlayingCard code={c} big />
                     </span>
@@ -839,19 +865,37 @@ export default function TablePage({ token, user, onUser }) {
               <div className="dock__raise">
                 <div className="dock__slider-row">
                   <input
+                    className="dock__amount"
+                    inputMode="decimal"
+                    onFocus={(e) => e.target.select()}
+                    value={raiseDraft}
+                    onChange={(e) => {
+                      setRaiseDraft(e.target.value);
+                      const cents = Math.round(Number(e.target.value) * 100);
+                      if (Number.isFinite(cents) && cents > 0) setRaiseTo(cents);
+                    }}
+                    aria-label="Raise amount in tokens"
+                  />
+                  <input
                     className="dock__slider"
                     type="range"
                     min={legal.raise.minTo}
                     max={legal.raise.maxTo}
                     step={st.smallBlind}
                     value={Math.min(raiseTo, legal.raise.maxTo)}
-                    onChange={(e) => setRaiseTo(Number(e.target.value))}
+                    onChange={(e) => {
+                      setRaiseTo(Number(e.target.value));
+                      setRaiseDraft(String(Number(e.target.value) / 100));
+                    }}
                     aria-label="Raise amount"
                   />
                   <button
                     type="button"
                     className="dock__allin"
-                    onClick={() => setRaiseTo(legal.raise.maxTo)}
+                    onClick={() => {
+                      setRaiseTo(legal.raise.maxTo);
+                      setRaiseDraft(String(legal.raise.maxTo / 100));
+                    }}
                   >
                     All-in
                   </button>

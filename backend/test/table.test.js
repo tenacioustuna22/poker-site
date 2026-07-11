@@ -303,3 +303,27 @@ test('a pending leave answers the run-it-twice offer with "once"', () => {
   while (t.hand.phase === 'runout') t.advanceRunout();
   assert.equal(t.hand.phase, 'complete');
 });
+
+test('both all-in players leaving mid-offer resolves to once without a crash', () => {
+  const t = makeTable();
+  t.sit(0, { userId: 'alice', nickname: 'Alice', chips: 2000 });
+  t.sit(1, { userId: 'bob', nickname: 'Bob', chips: 2000 });
+  t.startHand();
+
+  const actor = t.hand.currentActorId();
+  const other = actor === 'alice' ? 'bob' : 'alice';
+  t.act(actor, { type: 'raise', to: 2000 });
+  t.act(other, { type: 'call' });
+  assert.equal(t.hand.phase, 'ritOffer');
+
+  t.leave(actor);
+  t.leave(other);
+  assert.notEqual(t.hand.phase, 'ritOffer', 'the offer resolved for both leavers');
+  assert.equal(t.hand.ritTwice, false);
+  while (t.hand.phase === 'runout') t.advanceRunout();
+  assert.equal(t.hand.phase, 'complete');
+  assert.equal(t.seats[0], null, 'both settled out at the boundary');
+  assert.equal(t.seats[1], null);
+  const total = t.settlements.reduce((s, x) => s + x.chips, 0);
+  assert.equal(total, 4000, 'chips conserved through the double leave');
+});

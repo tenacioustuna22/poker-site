@@ -226,8 +226,10 @@ export class Table {
       this.hand.act(actorId, legal.check ? { type: 'check' } : { type: 'fold' });
     }
     // A player on the leave path doesn't hold up the run-it-twice decision.
+    // The first "once" resolves the offer, so re-check the phase each vote.
     if (this.hand?.phase === 'ritOffer') {
       for (const p of this.hand.players) {
+        if (this.hand.phase !== 'ritOffer') break;
         if (p.folded || this.hand.ritVotes.has(p.id)) continue;
         if (this.seats[this.#seatOf(p.id)]?.pendingLeave) this.hand.respondRit(p.id, false);
       }
