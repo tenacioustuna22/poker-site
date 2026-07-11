@@ -306,7 +306,7 @@ export default function TablePage({ token, user, onUser }) {
     socket.on('chat:message', (m) => {
       if (m.tableId !== Number(tableId)) return;
       setChat((c) => [...c.slice(-99), m]);
-      if (!chatOpenRef.current) setUnread((u) => u + 1);
+      if (!m.system && !chatOpenRef.current) setUnread((u) => u + 1);
     });
     socket.on('table:afkCashOut', () => {
       setNotice('You sat out for a while, so your chips went back to your token balance.');
@@ -574,7 +574,7 @@ export default function TablePage({ token, user, onUser }) {
   const sitOut = seated && st.seats[mySeatIdx].sittingOut;
 
   return (
-    <div className={`tbl ${chatOpen ? 'tbl--chat' : ''}`}>
+    <div className="tbl">
       <div className="stage__felt" aria-hidden="true" />
 
       <header className="tbl__bar">
@@ -1080,7 +1080,7 @@ export default function TablePage({ token, user, onUser }) {
             </div>
             <div className="chat__list" ref={chatListRef}>
               {chat.length === 0 && (
-                <p className="chat__empty">Say hello — only this table sees it.</p>
+                <p className="chat__empty">Say hello</p>
               )}
               {chat.filter((m) => !mutedUsers.has(m.userId)).map((m, i) =>
                 m.system ? (

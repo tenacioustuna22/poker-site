@@ -834,8 +834,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
         <main className="lob__main" aria-label="Cash game tables">
           <div className="lob__head">
             <div>
-              <p className="eyebrow">Cash games · No Limit Hold ’Em</p>
-              <p className="lob__head-note">Every pot pays out in full.</p>
+              <p className="lob__head-note">Cash games · No Limit Hold ’Em</p>
             </div>
             <button className="create-btn" type="button" onClick={() => setCreateOpen(true)}>
               + Create a game

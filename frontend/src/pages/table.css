@@ -948,12 +948,6 @@
 .chat__send:disabled { opacity: 0.5; cursor: default; }
 .chat__send:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
 
-/* With the chat pinned open on the left, the felt slides right so the
-   panel never hides a seat. */
-@media (min-width: 1024px) {
-  .tbl--chat .tbl__felt-area { padding-left: 330px; }
-}
-
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
   .tbl__felt-area { padding: 46px 84px 64px; }

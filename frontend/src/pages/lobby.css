@@ -77,7 +77,6 @@
   flex-wrap: wrap;
   margin-bottom: 1.4rem;
 }
-.lob__head .eyebrow { margin-bottom: 0.4rem; }
 .lob__head-note {
   font-family: var(--font-display);
   font-weight: 700;
