@@ -10,6 +10,7 @@ import {
   logoutAll,
   getHands,
   getTransactions,
+  setAutorenew,
   setup2fa,
   enable2fa,
   disable2fa,
@@ -697,6 +698,70 @@ function LeaderboardCard({ token, user }) {
   );
 }
 
+function MembershipCard({ token, user, onUser }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (user.is_admin) return null;
+
+  const until = user.member_until ? new Date(user.member_until) : null;
+  const active = until && until > new Date();
+  const daysLeft = active ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
+  const untilLabel = until?.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+
+  async function toggle(on) {
+    setBusy(true);
+    setError('');
+    try {
+      const membership = await setAutorenew(token, on);
+      onUser({ ...user, ...membership });
+    } catch (err) {
+      setError(err.message);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="rail-note member">
+      <p className="member__line">
+        {active ? `Member · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : 'Membership inactive'}
+      </p>
+      <p className="member__detail">
+        {active
+          ? `Your membership runs through ${untilLabel}.`
+          : until
+            ? 'Your membership has expired — turn on auto-renew or ask the host for a new month.'
+            : 'Ask the host to switch on your membership to take a seat.'}
+      </p>
+      <p className="member__detail">
+        Auto-renew: when your month runs out, 5.00 tokens come out of your balance and a month is
+        added. Turn it off anytime.
+      </p>
+      <div className="member__actions">
+        {user.member_autorenew ? (
+          <button
+            type="button"
+            className="member__cancel"
+            disabled={busy}
+            onClick={() => toggle(false)}
+          >
+            Turn off auto-renew
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="lob__signout member__start"
+            disabled={busy}
+            onClick={() => toggle(true)}
+          >
+            Turn on auto-renew
+          </button>
+        )}
+      </div>
+      {error && <p className="code-form__error">{error}</p>}
+    </div>
+  );
+}
+
 function BalanceCard({ token, user }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   return (
@@ -808,6 +873,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
 
         <aside className="lob__rail">
           <BalanceCard token={token} user={user} />
+          <MembershipCard token={token} user={user} onUser={onUser} />
           <LeaderboardCard token={token} user={user} />
           <JoinByCode token={token} />
         </aside>

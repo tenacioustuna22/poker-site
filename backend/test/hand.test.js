@@ -657,7 +657,7 @@ test('a river bet called short by an all-in refunds the excess before showdown',
   assert.equal(stack(h, 'bb'), 0);
 });
 
-test('a missed blind is anted dead: in the pot, no credit toward calling', () => {
+test('a missed blind posts live: in the pot and credited toward calling', () => {
   const h = new Hand({
     players: [
       { id: 'btn', stack: 2000, deadBlind: true },
@@ -671,15 +671,20 @@ test('a missed blind is anted dead: in the pot, no credit toward calling', () =>
   assert.equal(stack(h, 'btn'), 1980);
   const btn = h.getState().players.find((p) => p.id === 'btn');
   assert.equal(btn.contributed, 20);
-  assert.equal(btn.streetContributed, 0, 'the ante is dead money');
+  assert.equal(btn.streetContributed, 20, 'the post counts toward the call');
   assert.equal(btn.deadBlind, true);
   assert.equal(h.getState().pot, 50);
-  assert.equal(h.legalActions('btn').call, 20, 'still the full price to play');
+  const acts = h.legalActions('btn');
+  assert.equal(acts.call, false, 'nothing more owed');
+  assert.equal(acts.check, true, 'the post covers the big blind');
+  assert.ok(acts.raise, 'the option to raise stays open');
 
-  h.act('btn', { type: 'fold' });
+  h.act('btn', { type: 'check' });
   h.act('sb', { type: 'fold' });
-  assert.equal(h.result.winners[0].amount, 50, 'the dead ante goes to the pot winner');
-  assert.equal(stack(h, 'btn') + stack(h, 'sb') + stack(h, 'bb'), 6000);
+  h.act('bb', { type: 'check' });
+  assert.equal(h.getState().street, 'flop', 'the posted blind played as a live call');
+  assert.equal(h.getState().pot, 50);
+  assert.equal(stack(h, 'btn') + stack(h, 'sb') + stack(h, 'bb') + h.getState().pot, 6000);
 });
 
 test('players posting a real blind this hand never ante on top', () => {

@@ -342,12 +342,12 @@ test('sitting into a game under way posts a blind up front', () => {
 
   t.startHand(); // btn 3, sb 6, bb 0 — dave is in the field
   const dave = t.hand.players.find((p) => p.id === 'dave');
-  assert.equal(dave.contributed, 20, 'the owed blind went in dead');
-  assert.equal(dave.streetContributed, 0);
+  assert.equal(dave.contributed, 20, 'the owed blind went in');
+  assert.equal(dave.streetContributed, 20, 'and plays live toward the call');
   assert.equal(t.seats[1].owesBlind, false, 'debt settled');
   playCheckdown(t);
   const total = t.seats.filter(Boolean).reduce((s, x) => s + x.chips, 0);
-  assert.equal(total, 8000, 'the ante stayed on the table');
+  assert.equal(total, 8000, 'the posted blind stayed on the table');
 });
 
 test('the big blind passing a sat-out seat costs a blind on return', () => {
@@ -371,7 +371,7 @@ test('the big blind passing a sat-out seat costs a blind on return', () => {
   t.startHand();
   const bob = t.hand.players.find((p) => p.id === 'bob');
   assert.equal(bob.contributed >= 20, true);
-  assert.equal(bob.streetContributed === 0 || bob.contributed > 20, true, 'dead unless he owes a live blind');
+  assert.equal(bob.streetContributed, bob.contributed, 'everything posted plays live');
   assert.equal(t.seats[3].owesBlind, false);
 });
 

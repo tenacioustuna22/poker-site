@@ -278,7 +278,7 @@ export default function TablePage({ token, user, onUser }) {
   const armedCall = useRef(0);
   const [muted, setMutedState] = useState(isMuted());
   const [chat, setChat] = useState([]);
-  const [chatOpen, setChatOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(!compact);
   const [unread, setUnread] = useState(0);
   const [chatDraft, setChatDraft] = useState('');
   const chatOpenRef = useRef(false);
@@ -310,6 +310,13 @@ export default function TablePage({ token, user, onUser }) {
     });
     socket.on('table:afkCashOut', () => {
       setNotice('You sat out for a while, so your chips went back to your token balance.');
+    });
+    socket.on('table:membershipLapsed', ({ pending }) => {
+      setNotice(
+        pending
+          ? 'Your membership has expired — you’ll be cashed out to your balance after this hand.'
+          : 'Your membership has expired. Your chips went back to your token balance.'
+      );
     });
     socket.on('table:kicked', ({ pending }) => {
       setNotice(
@@ -567,7 +574,7 @@ export default function TablePage({ token, user, onUser }) {
   const sitOut = seated && st.seats[mySeatIdx].sittingOut;
 
   return (
-    <div className="tbl">
+    <div className={`tbl ${chatOpen ? 'tbl--chat' : ''}`}>
       <div className="stage__felt" aria-hidden="true" />
 
       <header className="tbl__bar">
@@ -1075,11 +1082,15 @@ export default function TablePage({ token, user, onUser }) {
               {chat.length === 0 && (
                 <p className="chat__empty">Say hello — only this table sees it.</p>
               )}
-              {chat.filter((m) => !mutedUsers.has(m.userId)).map((m, i) => (
-                <p className="chat__msg" key={`${m.at}-${i}`}>
-                  <b className={m.userId === user.id ? 'chat__me' : ''}>{m.username}</b> {m.text}
-                </p>
-              ))}
+              {chat.filter((m) => !mutedUsers.has(m.userId)).map((m, i) =>
+                m.system ? (
+                  <p className="chat__msg chat__msg--sys" key={`${m.at}-${i}`}>{m.text}</p>
+                ) : (
+                  <p className="chat__msg" key={`${m.at}-${i}`}>
+                    <b className={m.userId === user.id ? 'chat__me' : ''}>{m.username}</b> {m.text}
+                  </p>
+                )
+              )}
             </div>
             <form className="chat__form" onSubmit={sendChat}>
               <input

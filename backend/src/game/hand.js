@@ -72,17 +72,16 @@ export class Hand {
       lastToAct = utgIdx;
     }
 
-    // A missed big blind is paid back as a dead ante: into the pot, but no
-    // credit toward calling. Players posting a real blind this hand are square.
+    // A missed big blind is posted live: into the pot with full credit toward
+    // calling, like posting the blind out of turn. Players posting a real
+    // blind this hand are square.
     this.players[sbIdx].deadBlind = false;
     this.players[bbIdx].deadBlind = false;
     for (let i = 0; i < n; i++) {
       const p = this.players[i];
       if (!p.deadBlind) continue;
       const amount = Math.min(p.stack, this.bigBlind);
-      p.stack -= amount;
-      p.contributed += amount;
-      if (p.stack === 0) p.allIn = true;
+      this.#pay(p, amount);
       this.events.push({ type: 'blind', playerId: p.id, label: 'missed blind', amount });
     }
 

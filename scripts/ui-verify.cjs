@@ -150,9 +150,12 @@ async function sit(page, name) {
   console.log('PASS: pre-selected Check/Fold auto-folded to the raise');
   await actorPage.screenshot({ path: 'screenshots/table-result.png' });
 
-  // Chat: A talks, B gets an unread badge and reads it
+  // Chat is pinned open by default now. B closes theirs, A talks, B gets an
+  // unread badge, reopens, and reads it — plus the dealer's call of the pot
+  // that just ended.
+  await b.bringToFront();
+  await b.evaluate(() => document.querySelector('.chat__hide').click());
   await a.bringToFront();
-  await a.evaluate(() => document.querySelector('.chat__toggle').click());
   await waitFor(a, '.chat__input');
   await a.type('.chat__input', 'gl everyone');
   await a.evaluate(() => document.querySelector('.chat__send').click());
@@ -166,6 +169,14 @@ async function sit(page, name) {
     msg.includes('gl everyone') && msg.includes('ui_alice')
       ? `PASS: chat delivered to the other player (unread badge was ${badge})`
       : `FAIL: chat shows "${msg}"`
+  );
+  const dealerLine = await b.evaluate(
+    () => [...document.querySelectorAll('.chat__msg--sys')].at(-1)?.textContent ?? ''
+  );
+  console.log(
+    dealerLine.includes('won')
+      ? `PASS: dealer called the pot in chat ("${dealerLine}")`
+      : `FAIL: no dealer win line ("${dealerLine}")`
   );
   await b.screenshot({ path: 'screenshots/table-chat.png' });
   await b.evaluate(() => document.querySelector('.chat__hide').click());

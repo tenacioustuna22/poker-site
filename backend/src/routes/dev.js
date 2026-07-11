@@ -8,7 +8,7 @@ const router = Router();
 
 router.post('/promote', async (req, res) => {
   const { rows } = await query(
-    `UPDATE users SET is_admin = true, is_member = true
+    `UPDATE users SET is_admin = true, member_until = now() + interval '10 years'
      WHERE username = $1 RETURNING id, username`,
     [req.body?.username ?? '']
   );

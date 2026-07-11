@@ -440,3 +440,27 @@ test('sitting out long enough cashes the player out to their balance', async () 
   assert.ok(cashedOut.includes(alice), 'the hook fired for the sleeper');
   m.stop();
 });
+
+test('completed hands are announced: winner and amount, cards only when shown', async () => {
+  const m = await newManager();
+  const cara = await createUser(pool, 'cara_announce', '50.00');
+  const dan = await createUser(pool, 'dan_announce', '50.00');
+  const { id } = await m.createTable({ name: 'Announce Room', smallBlind: 10, createdBy: cara });
+  const table = m.tables.get(id);
+  const announced = [];
+  m.onHandComplete = (tid, summary) => announced.push(summary);
+
+  await m.sit(id, cara, 'cara', 0, 1000);
+  await m.sit(id, dan, 'dan', 1, 1000);
+  await until(() => table.hand !== null);
+  await m.act(id, table.hand.currentActorId(), { type: 'fold' });
+  m.stop();
+
+  assert.equal(announced.length, 1, 'one announcement per hand');
+  const [summary] = announced;
+  assert.equal(summary.reason, 'folds');
+  assert.equal(summary.winners.length, 1);
+  assert.ok(['cara', 'dan'].includes(summary.winners[0].nickname));
+  assert.ok(summary.winners[0].amount > 0);
+  assert.equal(summary.winners[0].hole, null, 'a fold win reveals no cards');
+});

@@ -5,6 +5,27 @@ const room = (tableId) => `table:${tableId}`;
 
 const CHAT_KEEP = 30;
 
+const RANK_WORDS = {
+  A: 'ace', K: 'king', Q: 'queen', J: 'jack', T: 'ten', 9: 'nine', 8: 'eight',
+  7: 'seven', 6: 'six', 5: 'five', 4: 'four', 3: 'three', 2: 'deuce',
+};
+const RANK_ORDER = 'AKQJT98765432';
+const pluralRank = (word) => (word === 'six' ? 'sixes' : `${word}s`);
+
+// 'Ks','6d' -> 'king-six offsuit'; '7h','7c' -> 'pocket sevens'
+export function holeWords(hole) {
+  if (!hole || hole.length !== 2) return null;
+  const [a, b] = hole;
+  const ra = a.slice(0, -1);
+  const rb = b.slice(0, -1);
+  if (ra === rb) return `pocket ${pluralRank(RANK_WORDS[ra])}`;
+  const [hi, lo] = RANK_ORDER.indexOf(ra) <= RANK_ORDER.indexOf(rb) ? [ra, rb] : [rb, ra];
+  const suited = a.slice(-1) === b.slice(-1) ? 'suited' : 'offsuit';
+  return `${RANK_WORDS[hi]}-${RANK_WORDS[lo]} ${suited}`;
+}
+
+const fmtChips = (chips) => (chips / 100).toFixed(2);
+
 export function attachTableSockets(io, manager) {
   // Ephemeral per-table chat: late joiners get the recent scrollback.
   const chatHistory = new Map();
@@ -44,6 +65,24 @@ export function attachTableSockets(io, manager) {
     return watchers;
   }
   manager.onChange = (tableId) => broadcast(tableId).catch((err) => console.error(err));
+  // The dealer calls every pot in chat: winner, amount, and — at showdown —
+  // the hand and the hole cards that made it. Fold wins reveal nothing.
+  manager.onHandComplete = (tableId, summary) => {
+    for (const w of summary.winners) {
+      const withHand = w.hand ? ` with ${w.hand}` : '';
+      const hole = holeWords(w.hole);
+      const tail = summary.reason === 'folds' ? ' — everyone folded' : hole ? ` — ${hole}` : '';
+      const msg = {
+        system: true,
+        userId: null,
+        username: null,
+        text: `${w.nickname} won ${fmtChips(w.amount)}${withHand}${tail}`,
+        at: Date.now(),
+      };
+      pushChat(tableId, msg);
+      io.to(room(tableId)).emit('chat:message', { tableId, ...msg });
+    }
+  };
   manager.onAfkCashOut = async (tableId, userId) => {
     const sockets = await io.in(room(tableId)).fetchSockets().catch(() => []);
     for (const s of sockets) {

@@ -14,15 +14,21 @@ export async function assertAdmin(userId) {
 }
 
 export async function assertMember(userId) {
-  const { rows } = await query(`SELECT is_member FROM users WHERE id = $1`, [userId]);
-  if (!rows[0]?.is_member) {
+  const { rows } = await query(
+    `SELECT (is_admin OR (member_until IS NOT NULL AND member_until > now())) AS active
+     FROM users WHERE id = $1`,
+    [userId]
+  );
+  if (!rows[0]?.active) {
     throw new Error('Membership required — ask the host to switch you on');
   }
 }
 
 export async function listPlayers() {
   const { rows } = await query(
-    `SELECT u.id, u.username, u.token_balance, u.is_member, u.is_admin, u.totp_enabled,
+    `SELECT u.id, u.username, u.token_balance, u.member_until, u.member_autorenew,
+            (u.member_until IS NOT NULL AND u.member_until > now()) AS is_member,
+            u.is_admin, u.totp_enabled,
             u.created_at, u.reset_requested_at, coalesce(sum(ts.chips), 0)::int AS chips_in_play
      FROM users u
      LEFT JOIN table_seats ts ON ts.user_id = u.id
@@ -60,11 +66,24 @@ export async function recentAdjustments(limit = 20) {
   return rows;
 }
 
+// Granting adds a month on top of whatever term remains (or starts one now);
+// revoking ends the term immediately and shuts off the player's auto-renew
+// so the sweep can't quietly undo the host's call.
 export async function setMember(userId, member) {
-  const { rows } = await query(
-    `UPDATE users SET is_member = $2 WHERE id = $1 RETURNING id, is_member`,
-    [userId, Boolean(member)]
-  );
+  const { rows } = Boolean(member)
+    ? await query(
+        `UPDATE users
+         SET member_until = GREATEST(coalesce(member_until, now()), now()) + interval '1 month'
+         WHERE id = $1
+         RETURNING id, member_until, member_autorenew`,
+        [userId]
+      )
+    : await query(
+        `UPDATE users SET member_until = NULL, member_autorenew = false
+         WHERE id = $1
+         RETURNING id, member_until, member_autorenew`,
+        [userId]
+      );
   if (!rows[0]) throw new Error('No such player');
   return rows[0];
 }

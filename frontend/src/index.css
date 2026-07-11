@@ -4,21 +4,24 @@
   --felt-deep: #0C1712;
   --felt-mid: #16382A;
   --felt-glow: #1F4C38;
-  --charcoal-deep: #120F0D;
-  --charcoal-mid: #221C17;
-  --charcoal-glow: #3A241F;
+  --charcoal-deep: #131419;
+  --charcoal-mid: #1B1D24;
+  --charcoal-glow: #242B3A;
+  --navy-deep: #16202F;
+  --navy: #1D2C42;
+  --navy-glow: #2B4062;
   --ivory: #F0E6D2;
   --card: #F3E8D4;
   --ink: #201A14;
   --ink-dim: #6E6252;
-  --brass: #7A2634;
-  --brass-bright: #A23347;
+  --brass: #B8912F;
+  --brass-bright: #D8B24E;
   --clay: #BC5A3E;
   --mint: #79C7A0;
-  --sage: #8C8172;
+  --sage: #929EB2;
 
   --track: #E3D4B3;
-  --hairline: rgba(122, 38, 52, 0.35);
+  --hairline: rgba(184, 145, 47, 0.32);
 
   --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
   --font-body: 'Hanken Grotesk', system-ui, sans-serif;
@@ -134,7 +137,7 @@ body {
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.5) inset,
     0 30px 60px -25px rgba(0, 0, 0, 0.7),
-    0 0 0 1px rgba(122, 38, 52, 0.12);
+    0 0 0 1px rgba(184, 145, 47, 0.12);
 }
 .card--wait, .card--in { text-align: left; }
 
@@ -190,7 +193,7 @@ body {
 .field__input:focus-visible {
   outline: none;
   border-color: var(--brass);
-  box-shadow: 0 0 0 3px rgba(122, 38, 52, 0.18);
+  box-shadow: 0 0 0 3px rgba(184, 145, 47, 0.18);
 }
 
 .error {
@@ -209,7 +212,7 @@ body {
   font-weight: 700;
   font-size: 1rem;
   letter-spacing: -0.01em;
-  color: var(--ivory);
+  color: var(--ink);
   background: linear-gradient(180deg, var(--brass-bright), var(--brass));
   border: 0;
   border-radius: 10px;
@@ -232,7 +235,7 @@ body {
   margin-top: 1.3rem;
   width: 100%;
 }
-.submit--ghost:hover { filter: none; background: rgba(122, 38, 52, 0.08); }
+.submit--ghost:hover { filter: none; background: rgba(184, 145, 47, 0.08); }
 
 .card__foot {
   font-size: 0.82rem;
@@ -317,7 +320,7 @@ body {
   color: var(--ink);
   border-radius: 18px;
   padding: 1.6rem 1.6rem 1.4rem;
-  box-shadow: 0 30px 70px -25px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(122, 38, 52, 0.15);
+  box-shadow: 0 30px 70px -25px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(184, 145, 47, 0.15);
 }
 .modal__title {
   font-family: var(--font-display);

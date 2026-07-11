@@ -17,6 +17,7 @@ import notesRoutes from './routes/notes.js';
 import { pool } from './db/pool.js';
 import { TableManager } from './game/tableManager.js';
 import { attachTableSockets } from './sockets/tables.js';
+import { renewDue, lapsedSeated } from './services/membership.js';
 import { log } from './log.js';
 
 const PORT = process.env.PORT || 4000;
@@ -96,6 +97,40 @@ const io = new Server(httpServer, { cors: { origin: CLIENT_ORIGIN } });
 
 attachTableSockets(io, manager);
 
+// Memberships run on the clock: opted-in renewals settle the moment a term
+// lapses, and a player whose membership ran out mid-session keeps their seat
+// for six hours (or until they stand up) before being cashed out after the
+// current hand.
+const MEMBERSHIP_SWEEP_MS = 60000;
+const MEMBERSHIP_GRACE_MS = 6 * 60 * 60 * 1000;
+const lapseFlagged = new Set();
+const membershipTimer = setInterval(async () => {
+  try {
+    const renewed = await renewDue();
+    if (renewed.length) log.info({ users: renewed }, 'memberships auto-renewed');
+    const lapsed = await lapsedSeated(MEMBERSHIP_GRACE_MS);
+    const stillLapsed = new Set(lapsed.map((l) => `${l.table_id}:${l.user_id}`));
+    for (const key of lapseFlagged) if (!stillLapsed.has(key)) lapseFlagged.delete(key);
+    for (const { table_id, user_id } of lapsed) {
+      const key = `${table_id}:${user_id}`;
+      if (lapseFlagged.has(key)) continue;
+      const result = await manager.leave(table_id, user_id).catch(() => null);
+      if (!result) continue;
+      lapseFlagged.add(key);
+      const sockets = await io.in(`table:${table_id}`).fetchSockets().catch(() => []);
+      for (const s of sockets) {
+        if (s.data.userId === user_id) {
+          s.emit('table:membershipLapsed', { tableId: table_id, pending: result.pending });
+        }
+      }
+      log.info({ tableId: table_id, userId: user_id, pending: result.pending }, 'lapsed membership cashed out');
+    }
+  } catch (err) {
+    log.error({ err: err.message }, 'membership sweep failed');
+  }
+}, MEMBERSHIP_SWEEP_MS);
+membershipTimer.unref?.();
+
 httpServer.listen(PORT, () => {
   log.info({ port: Number(PORT), prod: PROD }, 'server listening');
 });
@@ -108,6 +143,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   log.info({ signal }, 'drain started');
+  clearInterval(membershipTimer);
   io.emit('server:draining');
   const clean = await manager.drain();
   manager.stop();

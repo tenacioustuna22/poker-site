@@ -8,6 +8,20 @@ import './admin.css';
 const when = (iso) =>
   new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+// Membership is a term now, not a switch — the cell reads as time left.
+function memberStatus(p) {
+  if (!p.member_until) return { cls: '', label: 'not a member' };
+  const until = new Date(p.member_until);
+  if (until > new Date()) {
+    const days = Math.max(1, Math.ceil((until - Date.now()) / 86400000));
+    return { cls: 'admin__memberState--on', label: `${days}d left` };
+  }
+  return {
+    cls: 'admin__memberState--lapsed',
+    label: `expired ${until.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
+  };
+}
+
 function AdjustModal({ token, player, onDone, onClose }) {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -103,9 +117,9 @@ export default function AdminPage({ token, user }) {
 
   if (!user.is_admin) return <Navigate to="/lobby" replace />;
 
-  async function toggleMember(p) {
+  async function setMembership(p, on) {
     try {
-      await adminSetMember(token, p.id, !p.is_member);
+      await adminSetMember(token, p.id, on);
       load();
     } catch (err) {
       setError(err.message);
@@ -190,14 +204,38 @@ export default function AdminPage({ token, user }) {
                   </span>
                   <span className="admin__num">{Number(p.token_balance).toFixed(2)}</span>
                   <span className="admin__num">{Number(p.chips_in_play) > 0 ? fmt(p.chips_in_play) : '—'}</span>
-                  <button
-                    type="button"
-                    className={`admin__member ${p.is_member ? 'admin__member--on' : ''}`}
-                    aria-pressed={p.is_member}
-                    onClick={() => toggleMember(p)}
-                  >
-                    {p.is_member ? 'Member' : 'Off'}
-                  </button>
+                  <span className="admin__memberCell">
+                    {p.is_admin ? (
+                      <span className="admin__memberState">always</span>
+                    ) : (
+                      <>
+                        <span className={`admin__memberState ${memberStatus(p).cls}`}>
+                          {memberStatus(p).label}
+                          {p.member_autorenew && (
+                            <i className="admin__memberAuto" title="Auto-renews from their balance">auto</i>
+                          )}
+                        </span>
+                        <span className="admin__memberBtns">
+                          <button
+                            type="button"
+                            className="admin__member"
+                            onClick={() => setMembership(p, true)}
+                          >
+                            +1 month
+                          </button>
+                          {p.member_until && (
+                            <button
+                              type="button"
+                              className="admin__member admin__member--off"
+                              onClick={() => setMembership(p, false)}
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </span>
+                      </>
+                    )}
+                  </span>
                   <span className="admin__actions">
                     <button type="button" className="lob__signout" onClick={() => setAdjusting(p)}>
                       Adjust

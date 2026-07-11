@@ -37,9 +37,9 @@ export async function registerUser(username, password, inviteCode) {
       claimedCode = claim.rows[0].code;
     }
     const { rows } = await client.query(
-      `INSERT INTO users (username, password_hash, is_admin, is_member)
-       VALUES ($1, $2, $3, $3)
-       RETURNING id, username, token_balance, token_version, is_admin, is_member`,
+      `INSERT INTO users (username, password_hash, is_admin)
+       VALUES ($1, $2, $3)
+       RETURNING id, username, token_balance, token_version, is_admin`,
       [username, passwordHash, first]
     );
     const user = rows[0];
@@ -57,7 +57,9 @@ export async function registerUser(username, password, inviteCode) {
         username: user.username,
         token_balance: user.token_balance,
         is_admin: user.is_admin,
-        is_member: user.is_member,
+        is_member: user.is_admin,
+        member_until: null,
+        member_autorenew: false,
       },
     };
   } catch (err) {

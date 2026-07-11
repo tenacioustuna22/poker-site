@@ -53,6 +53,7 @@ export class TableManager {
     this.actionDeadlines = new Map();
     this.nextHandTimers = new Map();
     this.onChange = null;
+    this.onHandComplete = null;
     this.draining = false;
     this.stopped = false;
   }
@@ -460,6 +461,10 @@ export class TableManager {
   }
 
   async #postProcess(table) {
+    if (table.handComplete() && !table.hand.announced) {
+      table.hand.announced = true;
+      this.onHandComplete?.(table.id, this.#winSummary(table));
+    }
     if (table.handComplete() && !table.hand.settled) {
       const hand = table.hand;
       const seats = table.seats
@@ -489,6 +494,26 @@ export class TableManager {
     }
     this.#armTimers(table);
     this.onChange?.(table.id);
+  }
+
+  // What the table talker needs to call the hand: who won, how much, and —
+  // only when cards were shown — what they had.
+  #winSummary(table) {
+    const { result } = table.hand;
+    const nick = (id) => table.seats.find((s) => s?.userId === id)?.nickname ?? 'Player';
+    const shown = new Map((result.showdown ?? []).map((s) => [s.playerId, s.hole]));
+    return {
+      reason: result.reason,
+      winners: result.winners
+        .filter((w) => w.amount > 0)
+        .map((w) => ({
+          userId: w.playerId,
+          nickname: nick(w.playerId),
+          amount: w.amount,
+          hand: w.hand ?? null,
+          hole: shown.get(w.playerId) ?? null,
+        })),
+    };
   }
 
   #armTimers(table, usingBank = false, bankDelay = 0) {
