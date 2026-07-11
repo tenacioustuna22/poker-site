@@ -12,6 +12,8 @@ export class Table {
     this.sevenDeuce = Boolean(sevenDeuce);
     this.seats = Array(maxSeats).fill(null);
     this.button = -1;
+    this.sbSeat = -1;
+    this.bbSeat = -1;
     this.lastBbSeat = null;
     this.hand = null;
     this.settlements = [];
@@ -206,10 +208,13 @@ export class Table {
 
     // Seats the big blind passes while their player sits out owe a blind on
     // return; the walk from the previous BB seat to this hand's marks them.
+    const sbSeat = eligible.length === 2 ? this.button : eligible[(buttonPos + 1) % eligible.length];
     const bbSeat =
       eligible.length === 2
         ? eligible[(buttonPos + 1) % 2]
         : eligible[(buttonPos + 2) % eligible.length];
+    this.sbSeat = sbSeat;
+    this.bbSeat = bbSeat;
     if (this.lastBbSeat !== null) {
       for (let step = 1; step <= this.maxSeats; step++) {
         const idx = (this.lastBbSeat + step) % this.maxSeats;
@@ -341,6 +346,8 @@ export class Table {
       maxBuyIn: this.maxBuyIn,
       sevenDeuce: this.sevenDeuce,
       button: this.button,
+      sbSeat: this.sbSeat,
+      bbSeat: this.bbSeat,
       seats: this.seats.map((s) => {
         if (!s) return null;
         const hp = handRunning ? this.#handPlayer(s.userId) : null;

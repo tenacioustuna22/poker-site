@@ -229,6 +229,34 @@ test('the +15s button extends the clock from a finite bank; timeout auto-acts', 
   m.stop();
 });
 
+test('the +15s button is locked out until the final seconds of the clock', async () => {
+  const m = new TableManager({
+    nextHandDelayMs: 25,
+    actionTimeoutMs: 1000,
+    disconnectedTimeoutMs: 150,
+    timeBankAvailableMs: 200,
+  });
+  await m.init();
+  managers.push(m);
+  const table = m.tables.get(tableId);
+
+  await m.setPresence(tableId, alice, true);
+  await m.setPresence(tableId, bob, true);
+  await until(() => table.hand !== null && table.hand.phase === 'acting');
+  const actor = table.hand.currentActorId();
+
+  await assert.rejects(
+    m.useTimeBank(tableId, actor),
+    /final seconds/,
+    'plenty of time left on the clock — the button should be locked'
+  );
+
+  await until(() => m.state(tableId, actor).acting.deadline - Date.now() <= 200);
+  await m.useTimeBank(tableId, actor);
+  assert.equal(m.state(tableId, actor).acting.timeBank, true, 'accepted once inside the window');
+  m.stop();
+});
+
 test('createTable honors a custom buy-in range and rejects a bad one', async () => {
   const m = await newManager();
   const t = await m.createTable({

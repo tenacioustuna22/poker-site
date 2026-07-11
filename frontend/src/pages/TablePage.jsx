@@ -761,19 +761,40 @@ export default function TablePage({ token, user, onUser }) {
               );
             })}
 
-          {st.button >= 0 && st.seats[st.button] && (() => {
-            const slot = slotFor(st.button);
-            const atBottom = slot[1] > 90;
-            const [dx, dy] = toward(slot, atBottom ? 0.5 : 0.38);
-            return (
-              <span
-                className="oval__dealer"
-                style={{ left: `${dx + (atBottom ? -10 : 0)}%`, top: `${dy}%` }}
-                aria-hidden="true"
-              >
-                D
-              </span>
-            );
+          {(() => {
+            const chips = [];
+            if (st.button >= 0 && st.seats[st.button]) {
+              chips.push({ seat: st.button, label: 'D', cls: 'oval__dealer' });
+            }
+            if (st.sbSeat >= 0 && st.seats[st.sbSeat]) {
+              chips.push({ seat: st.sbSeat, label: 'SB', cls: 'oval__dealer oval__dealer--sb' });
+            }
+            if (st.bbSeat >= 0 && st.seats[st.bbSeat]) {
+              chips.push({ seat: st.bbSeat, label: 'BB', cls: 'oval__dealer oval__dealer--bb' });
+            }
+            const bySeat = new Map();
+            for (const c of chips) {
+              if (!bySeat.has(c.seat)) bySeat.set(c.seat, []);
+              bySeat.get(c.seat).push(c);
+            }
+            return [...bySeat.entries()].flatMap(([seat, group]) => {
+              const slot = slotFor(seat);
+              const atBottom = slot[1] > 90;
+              const [dx, dy] = toward(slot, atBottom ? 0.5 : 0.38);
+              return group.map((c, gi) => {
+                const fan = (gi - (group.length - 1) / 2) * 1.6;
+                return (
+                  <span
+                    key={c.label}
+                    className={c.cls}
+                    style={{ left: `${dx + (atBottom ? -10 : 0) + fan}%`, top: `${dy}%` }}
+                    aria-hidden="true"
+                  >
+                    {c.label}
+                  </span>
+                );
+              });
+            });
           })()}
 
           {st.seats.map((seat, i) => (
@@ -923,7 +944,12 @@ export default function TablePage({ token, user, onUser }) {
               <button
                 type="button"
                 className="dock__time"
-                title={`${Math.floor(acting.bank / 1000)}s of extra time left`}
+                disabled={busy || secondsLeft > 5}
+                title={
+                  secondsLeft > 5
+                    ? `Available in the final 5 seconds — ${Math.floor(acting.bank / 1000)}s of extra time left`
+                    : `${Math.floor(acting.bank / 1000)}s of extra time left`
+                }
                 onClick={() => send('table:time', {})}
               >
                 +15s

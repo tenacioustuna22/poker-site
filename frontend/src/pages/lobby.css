@@ -14,7 +14,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 1.1rem clamp(1.25rem, 4vw, 3rem);
-  border-bottom: 1px solid rgba(184, 145, 47, 0.18);
+  border-bottom: 1px solid rgba(122, 38, 52, 0.18);
 }
 .lob__bar .brand { margin-bottom: 0; }
 
@@ -32,7 +32,7 @@
   padding: 0.3rem 0.4rem;
   border-radius: 8px;
   cursor: pointer;
-  text-decoration: underline dotted rgba(143, 165, 152, 0.5);
+  text-decoration: underline dotted rgba(140, 129, 114, 0.5);
   text-underline-offset: 4px;
   transition: color 0.18s;
 }
@@ -50,7 +50,7 @@
   cursor: pointer;
   transition: background 0.18s;
 }
-.lob__signout:hover { background: rgba(184, 145, 47, 0.1); }
+.lob__signout:hover { background: rgba(122, 38, 52, 0.1); }
 .lob__signout:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
 
 .lob__cols {
@@ -113,14 +113,14 @@
   margin-bottom: 0.55rem;
   text-decoration: none;
   color: var(--ivory);
-  background: linear-gradient(180deg, rgba(31, 76, 56, 0.32), rgba(12, 23, 18, 0.5));
-  border: 1px solid rgba(143, 165, 152, 0.14);
+  background: linear-gradient(180deg, rgba(42, 36, 29, 0.32), rgba(12, 23, 18, 0.5));
+  border: 1px solid rgba(140, 129, 114, 0.14);
   border-radius: 14px;
   transition: border-color 0.18s, transform 0.18s, background 0.18s;
 }
 .room-row:hover {
-  border-color: rgba(216, 178, 78, 0.55);
-  background: linear-gradient(180deg, rgba(31, 76, 56, 0.48), rgba(12, 23, 18, 0.55));
+  border-color: rgba(162, 51, 71, 0.55);
+  background: linear-gradient(180deg, rgba(42, 36, 29, 0.48), rgba(12, 23, 18, 0.55));
   transform: translateY(-1px);
 }
 .room-row:focus-visible {
@@ -141,7 +141,7 @@
   font-family: var(--font-mono);
   font-size: 0.8rem;
   letter-spacing: 0.08em;
-  color: rgba(143, 165, 152, 0.55);
+  color: rgba(140, 129, 114, 0.55);
 }
 .room-row__72--on { color: var(--brass-bright); }
 
@@ -151,7 +151,7 @@
   font-size: 0.88rem;
   font-variant-numeric: tabular-nums;
 }
-.room-row__buyin { color: rgba(244, 239, 227, 0.66); }
+.room-row__buyin { color: rgba(241, 230, 210, 0.66); }
 
 .room-row__seats {
   display: flex;
@@ -181,7 +181,7 @@
   content: '';
   position: absolute;
   inset: 12% 4%;
-  border: 1px solid rgba(143, 165, 152, 0.3);
+  border: 1px solid rgba(140, 129, 114, 0.3);
   border-radius: 50%;
 }
 .seatmap__dot {
@@ -190,11 +190,11 @@
   height: 6px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  background: rgba(143, 165, 152, 0.28);
+  background: rgba(140, 129, 114, 0.28);
 }
 .seatmap__dot--taken {
   background: var(--brass-bright);
-  box-shadow: 0 0 6px rgba(216, 178, 78, 0.5);
+  box-shadow: 0 0 6px rgba(162, 51, 71, 0.5);
 }
 
 /* ---------- Right rail ---------- */
@@ -214,7 +214,7 @@
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.5) inset,
     0 24px 48px -22px rgba(0, 0, 0, 0.65),
-    0 0 0 1px rgba(184, 145, 47, 0.12);
+    0 0 0 1px rgba(122, 38, 52, 0.12);
 }
 .rail-card__label {
   font-family: var(--font-mono);
@@ -261,7 +261,7 @@
 .chip-btn--brass {
   font-family: var(--font-body);
   font-weight: 600;
-  color: #21190a;
+  color: var(--ivory);
   background: linear-gradient(180deg, var(--brass-bright), var(--brass));
   border: 0;
 }
@@ -283,11 +283,11 @@
 .rail-card__input:focus-visible {
   outline: none;
   border-color: var(--brass);
-  box-shadow: 0 0 0 3px rgba(184, 145, 47, 0.18);
+  box-shadow: 0 0 0 3px rgba(122, 38, 52, 0.18);
 }
 .rail-card__error {
   font-size: 0.8rem;
-  color: #9b3b2f;
+  color: #8A3D26;
   margin: 0.7rem 0 0;
 }
 
@@ -295,7 +295,7 @@
   border: 1px solid var(--hairline);
   border-radius: 14px;
   padding: 1.1rem 1.25rem;
-  background: linear-gradient(180deg, rgba(31, 76, 56, 0.5), rgba(12, 23, 18, 0.35));
+  background: linear-gradient(180deg, rgba(42, 36, 29, 0.5), rgba(12, 23, 18, 0.35));
 }
 /* ---------- Leaderboard ---------- */
 .lb__head {
@@ -314,7 +314,7 @@
   text-transform: uppercase;
   color: var(--sage);
   background: transparent;
-  border: 1px solid rgba(143, 165, 152, 0.3);
+  border: 1px solid rgba(140, 129, 114, 0.3);
   border-radius: 999px;
   padding: 0.22rem 0.55rem;
   cursor: pointer;
@@ -322,7 +322,7 @@
 }
 .lb__tab--on {
   color: var(--brass-bright);
-  border-color: rgba(216, 178, 78, 0.5);
+  border-color: rgba(162, 51, 71, 0.5);
 }
 .lb__tab:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
 .lb__row {
@@ -349,7 +349,7 @@
 .lb__hands {
   font-family: var(--font-mono);
   font-size: 0.62rem;
-  color: rgba(143, 165, 152, 0.6);
+  color: rgba(140, 129, 114, 0.6);
 }
 .lb__row b {
   font-family: var(--font-mono);
@@ -357,14 +357,14 @@
   font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: rgba(244, 239, 227, 0.8);
+  color: rgba(241, 230, 210, 0.8);
 }
 .lb__net--up { color: var(--mint) !important; }
 .lb__net--down { color: #e5a79b !important; }
 .lb__empty {
   font-family: var(--font-mono);
   font-size: 0.7rem;
-  color: rgba(143, 165, 152, 0.6);
+  color: rgba(140, 129, 114, 0.6);
   margin: 0;
 }
 
@@ -373,7 +373,7 @@
   font-weight: 700;
   font-size: 0.92rem;
   letter-spacing: -0.01em;
-  color: #21190a;
+  color: var(--ivory);
   background: linear-gradient(180deg, var(--brass-bright), var(--brass));
   border: 0;
   border-radius: 999px;
@@ -505,7 +505,7 @@
   border: 1px solid var(--hairline);
   border-radius: 14px;
   padding: 1.1rem 1.25rem;
-  background: linear-gradient(180deg, rgba(31, 76, 56, 0.5), rgba(12, 23, 18, 0.35));
+  background: linear-gradient(180deg, rgba(42, 36, 29, 0.5), rgba(12, 23, 18, 0.35));
 }
 .member__line {
   font-family: var(--font-display);
@@ -531,14 +531,14 @@
   font-family: var(--font-body);
   font-size: 0.82rem;
   font-weight: 600;
-  color: #e5a79b;
+  color: #E0A888;
   background: transparent;
-  border: 1px solid rgba(197, 107, 92, 0.4);
+  border: 1px solid rgba(188, 90, 62, 0.4);
   border-radius: 999px;
   padding: 0.4rem 0.95rem;
   cursor: pointer;
 }
-.member__cancel:hover { background: rgba(197, 107, 92, 0.12); }
+.member__cancel:hover { background: rgba(188, 90, 62, 0.12); }
 .member__cancel:focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
 
 /* ---------- Join by invite code ---------- */
@@ -562,20 +562,20 @@
   text-transform: uppercase;
   color: var(--ivory);
   background: rgba(9, 14, 11, 0.6);
-  border: 1px solid rgba(143, 165, 152, 0.3);
+  border: 1px solid rgba(140, 129, 114, 0.3);
   border-radius: 999px;
   padding: 0.42rem 0.9rem;
   min-width: 0;
 }
-.code-form__input::placeholder { color: rgba(143, 165, 152, 0.45); letter-spacing: 0.18em; }
+.code-form__input::placeholder { color: rgba(140, 129, 114, 0.45); letter-spacing: 0.18em; }
 .code-form__input:focus-visible {
   outline: none;
   border-color: var(--brass);
-  box-shadow: 0 0 0 3px rgba(184, 145, 47, 0.18);
+  box-shadow: 0 0 0 3px rgba(122, 38, 52, 0.18);
 }
 .code-form__error {
   font-size: 0.78rem;
-  color: #e5a79b;
+  color: #E0A888;
   margin: 0.6rem 0 0;
 }
 
@@ -714,7 +714,7 @@
   font-size: 0.95rem;
 }
 .hist__net--up { color: #2e7d5b; }
-.hist__net--down { color: #9b3b2f; }
+.hist__net--down { color: #8A3D26; }
 .hist__cards {
   display: flex;
   align-items: center;

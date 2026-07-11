@@ -19,7 +19,7 @@
   border: 1px solid var(--hairline);
   border-radius: 14px;
   padding: 1rem 1.2rem;
-  background: linear-gradient(180deg, rgba(31, 76, 56, 0.5), rgba(12, 23, 18, 0.35));
+  background: linear-gradient(180deg, rgba(42, 36, 29, 0.5), rgba(12, 23, 18, 0.35));
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -40,10 +40,10 @@
 }
 
 .admin__card {
-  border: 1px solid rgba(143, 165, 152, 0.18);
+  border: 1px solid rgba(140, 129, 114, 0.18);
   border-radius: 14px;
   padding: 1.1rem 1.25rem;
-  background: linear-gradient(180deg, rgba(31, 76, 56, 0.28), rgba(12, 23, 18, 0.45));
+  background: linear-gradient(180deg, rgba(42, 36, 29, 0.28), rgba(12, 23, 18, 0.45));
 }
 
 .admin__grid {
@@ -52,7 +52,7 @@
   gap: 0.8rem;
   align-items: center;
   padding: 0.5rem 0.25rem;
-  border-top: 1px solid rgba(143, 165, 152, 0.1);
+  border-top: 1px solid rgba(140, 129, 114, 0.1);
 }
 .admin__grid--head {
   border-top: 0;
@@ -79,13 +79,13 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--brass-bright);
-  border: 1px solid rgba(216, 178, 78, 0.4);
+  border: 1px solid rgba(162, 51, 71, 0.4);
   border-radius: 999px;
   padding: 0.05rem 0.45rem;
 }
 .admin__tag--reset {
   color: var(--clay);
-  border-color: rgba(197, 107, 92, 0.5);
+  border-color: rgba(188, 90, 62, 0.5);
 }
 .admin__actions {
   display: flex;
@@ -96,7 +96,7 @@
   font-family: var(--font-mono);
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
-  color: rgba(244, 239, 227, 0.85);
+  color: rgba(241, 230, 210, 0.85);
 }
 .admin__note { font-size: 0.82rem; color: var(--sage); }
 
@@ -107,14 +107,14 @@
   text-transform: uppercase;
   color: var(--sage);
   background: rgba(9, 14, 11, 0.6);
-  border: 1px solid rgba(143, 165, 152, 0.3);
+  border: 1px solid rgba(140, 129, 114, 0.3);
   border-radius: 999px;
   padding: 0.35rem 0.6rem;
   cursor: pointer;
   transition: border-color 0.18s, color 0.18s, background 0.18s;
 }
 .admin__member--on {
-  color: #21190a;
+  color: var(--ivory);
   background: linear-gradient(180deg, var(--brass-bright), var(--brass));
   border-color: transparent;
 }
@@ -147,13 +147,13 @@
   font-size: 0.74rem;
   letter-spacing: 0.12em;
   color: var(--ivory);
-  border: 1px dashed rgba(216, 178, 78, 0.45);
+  border: 1px dashed rgba(162, 51, 71, 0.45);
   border-radius: 8px;
   padding: 0.3rem 0.55rem;
 }
 .admin__invite--used {
-  color: rgba(143, 165, 152, 0.55);
-  border-color: rgba(143, 165, 152, 0.25);
+  color: rgba(140, 129, 114, 0.55);
+  border-color: rgba(140, 129, 114, 0.25);
   text-decoration: line-through;
 }
 .admin__invite i {
@@ -169,8 +169,8 @@
   gap: 0.5rem;
 }
 .admin__debit {
-  color: #9b3b2f;
-  border-color: rgba(197, 107, 92, 0.5);
+  color: #8A3D26;
+  border-color: rgba(188, 90, 62, 0.5);
 }
 
 @media (max-width: 720px) {

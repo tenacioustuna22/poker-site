@@ -5,9 +5,9 @@ import * as store from '../db/tableStore.js';
 import { log } from '../log.js';
 
 const DEFAULT_TABLES = [
-  { name: 'Emerald Room', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
-  { name: 'Velvet Room', smallBlind: 25, bigBlind: 50, minBuyIn: 1000, maxBuyIn: 4000 },
-  { name: 'Midnight Room', smallBlind: 50, bigBlind: 100, minBuyIn: 2000, maxBuyIn: 8000 },
+  { name: 'Small Stakes', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
+  { name: 'Medium Stakes', smallBlind: 25, bigBlind: 50, minBuyIn: 1000, maxBuyIn: 4000 },
+  { name: 'Large Stakes', smallBlind: 50, bigBlind: 100, minBuyIn: 2000, maxBuyIn: 8000 },
 ];
 
 // Stakes a player can open a game at, in chip cents (small blind).
@@ -24,6 +24,7 @@ export class TableManager {
     nextHandDelayMs = 4000,
     timeBankMs = 60000,
     timeBankChunkMs = 15000,
+    timeBankAvailableMs = 5000,
     ritOfferMs = 12000,
     runoutStepMs = 1600,
     emptyRoomGraceMs = 5 * 60000,
@@ -35,6 +36,7 @@ export class TableManager {
     this.nextHandDelayMs = nextHandDelayMs;
     this.timeBankMs = timeBankMs;
     this.timeBankChunkMs = timeBankChunkMs;
+    this.timeBankAvailableMs = timeBankAvailableMs;
     this.ritOfferMs = ritOfferMs;
     this.runoutStepMs = runoutStepMs;
     this.emptyRoomGraceMs = emptyRoomGraceMs;
@@ -422,12 +424,15 @@ export class TableManager {
       if (table.hand?.phase !== 'acting' || table.hand.currentActorId() !== userId) {
         throw new Error('Not your turn');
       }
+      const clock = this.actionDeadlines.get(tableId);
+      const remaining = Math.max(0, (clock?.deadline ?? Date.now()) - Date.now());
+      if (remaining > this.timeBankAvailableMs) {
+        throw new Error('Extra time is only available in the final seconds of the clock');
+      }
       const key = this.#bankKey(tableId, userId);
       const bank = this.timeBanks.get(key) ?? this.timeBankMs;
       if (bank < this.timeBankChunkMs) throw new Error('No extra time left');
       this.timeBanks.set(key, bank - this.timeBankChunkMs);
-      const clock = this.actionDeadlines.get(tableId);
-      const remaining = Math.max(0, (clock?.deadline ?? Date.now()) - Date.now());
       this.#armTimers(table, true, remaining + this.timeBankChunkMs);
       this.onChange?.(tableId);
     });

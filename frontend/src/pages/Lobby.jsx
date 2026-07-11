@@ -226,7 +226,7 @@ function JoinByCode({ token }) {
 
   return (
     <form className="rail-note code-form" onSubmit={submit}>
-      <p className="code-form__label">Have an invite code?</p>
+      <p className="code-form__label">Code for private lobby</p>
       <div className="code-form__row">
         <input
           className="code-form__input"
@@ -708,7 +708,7 @@ function BalanceCard({ token, user }) {
       </p>
       <p className="balance-card__note">
         {user.is_member
-          ? 'Set by the host. Win it at the table, keep every chip.'
+          ? 'Contact me for deposits and withdrawals.'
           : 'Ask the host to switch on your membership to take a seat.'}
       </p>
       <button type="button" className="wallet__withdraw" onClick={() => setHistoryOpen(true)}>
