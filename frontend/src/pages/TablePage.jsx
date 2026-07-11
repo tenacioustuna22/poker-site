@@ -615,7 +615,7 @@ export default function TablePage({ token, user, onUser }) {
                   <span
                     className="oval__board-card"
                     key={`${c}-${i}`}
-                    style={{ animationDelay: `${Math.max(0, i - prevBoardLen.current) * 140}ms` }}
+                    style={{ animationDelay: `${Math.max(0, i - prevBoardLen.current) * 260}ms` }}
                   >
                     <PlayingCard code={c} big />
                   </span>
@@ -627,7 +627,7 @@ export default function TablePage({ token, user, onUser }) {
                     <span
                       className="oval__board-card"
                       key={`r2-${c}-${i}`}
-                      style={{ animationDelay: `${i * 140}ms` }}
+                      style={{ animationDelay: `${i * 260}ms` }}
                     >
                       <PlayingCard code={c} big />
                     </span>

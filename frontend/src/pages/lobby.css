@@ -61,7 +61,7 @@
   grid-template-columns: 1fr minmax(250px, 320px);
   gap: clamp(1.5rem, 3.5vw, 3rem);
   width: 100%;
-  max-width: 1180px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: clamp(1.5rem, 3.5vw, 2.75rem) clamp(1.25rem, 4vw, 3rem) 3rem;
   align-items: start;
@@ -86,7 +86,7 @@
 
 .lob__cols-label {
   display: grid;
-  grid-template-columns: 1fr 8rem 9rem 8.5rem 2rem;
+  grid-template-columns: 1fr 8rem 10rem 5.5rem 8.5rem 2rem;
   gap: 1rem;
   padding: 0 1.25rem 0.55rem;
   font-family: var(--font-mono);
@@ -106,7 +106,7 @@
 /* ---------- Room rows ---------- */
 .room-row {
   display: grid;
-  grid-template-columns: 1fr 8rem 9rem 8.5rem 2rem;
+  grid-template-columns: 1fr 8rem 10rem 5.5rem 8.5rem 2rem;
   gap: 1rem;
   align-items: center;
   padding: 0.95rem 1.25rem;
@@ -137,19 +137,13 @@
   font-size: 1.05rem;
   letter-spacing: -0.01em;
 }
-.room-row__code {
+.room-row__72 {
   font-family: var(--font-mono);
-  font-weight: 400;
-  font-size: 0.66rem;
-  letter-spacing: 0.1em;
-  color: var(--sage);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  color: rgba(143, 165, 152, 0.55);
 }
-.room-row__code--72 {
-  color: var(--brass-bright);
-  border: 1px solid rgba(216, 178, 78, 0.4);
-  border-radius: 999px;
-  padding: 0.08rem 0.45rem;
-}
+.room-row__72--on { color: var(--brass-bright); }
 
 .room-row__stake,
 .room-row__buyin {
@@ -393,6 +387,13 @@
 
 /* ---------- Create game modal ---------- */
 .create__field { margin-bottom: 1rem; }
+.create__buyins {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.45rem;
+  align-items: center;
+}
+.create__buyins-sep { color: var(--ink-dim); }
 .create__stakes {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -731,6 +732,7 @@
   .room-row__name { grid-area: name; }
   .room-row__stake { grid-area: stake; }
   .room-row__buyin { display: none; }
+  .room-row__72 { display: none; }
   .room-row__seats { grid-area: seats; }
   .room-row__go { grid-area: go; }
 }

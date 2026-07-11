@@ -25,7 +25,7 @@ export class TableManager {
     timeBankMs = 60000,
     timeBankChunkMs = 15000,
     ritOfferMs = 12000,
-    runoutStepMs = 900,
+    runoutStepMs = 1300,
   } = {}) {
     this.actionTimeoutMs = actionTimeoutMs;
     this.disconnectedTimeoutMs = disconnectedTimeoutMs;
@@ -98,7 +98,7 @@ export class TableManager {
     return table;
   }
 
-  async createTable({ name, smallBlind, isPrivate, sevenDeuce, createdBy }) {
+  async createTable({ name, smallBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn, createdBy }) {
     const trimmed = (name ?? '').trim();
     if (trimmed.length < 3 || trimmed.length > 40) {
       throw new Error('Game name must be 3-40 characters');
@@ -107,12 +107,27 @@ export class TableManager {
       throw new Error('Pick one of the offered stakes');
     }
     const bigBlind = smallBlind * 2;
+    // The creator picks the buy-in range (in chip cents); 10–1000 big blinds
+    // keeps a table from being unplayably short or absurdly deep.
+    const min = minBuyIn == null ? bigBlind * 50 : Number(minBuyIn);
+    const max = maxBuyIn == null ? bigBlind * 200 : Number(maxBuyIn);
+    if (
+      !Number.isInteger(min) ||
+      !Number.isInteger(max) ||
+      min < bigBlind * 10 ||
+      max > bigBlind * 1000 ||
+      max < min
+    ) {
+      throw new Error(
+        `Buy-ins must be between ${(bigBlind * 10) / 100} and ${(bigBlind * 1000) / 100} tokens, with min at or below max`
+      );
+    }
     const def = {
       name: trimmed,
       smallBlind,
       bigBlind,
-      minBuyIn: bigBlind * 50,
-      maxBuyIn: bigBlind * 200,
+      minBuyIn: min,
+      maxBuyIn: max,
       isPrivate: Boolean(isPrivate),
       sevenDeuce: Boolean(sevenDeuce),
       createdBy,

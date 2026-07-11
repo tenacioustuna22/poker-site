@@ -31,17 +31,32 @@ function CreateGameModal({ token, user, onClose }) {
   const navigate = useNavigate();
   const [name, setName] = useState(`${user.username}'s game`);
   const [smallBlind, setSmallBlind] = useState(10);
+  const [minBuy, setMinBuy] = useState('10');
+  const [maxBuy, setMaxBuy] = useState('40');
   const [isPrivate, setIsPrivate] = useState(false);
   const [sevenDeuce, setSevenDeuce] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  function pickStake(sb) {
+    setSmallBlind(sb);
+    setMinBuy(String((sb * 2 * 50) / 100));
+    setMaxBuy(String((sb * 2 * 200) / 100));
+  }
 
   async function submit(e) {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      const { table } = await createTable(token, { name, smallBlind, isPrivate, sevenDeuce });
+      const { table } = await createTable(token, {
+        name,
+        smallBlind,
+        isPrivate,
+        sevenDeuce,
+        minBuyIn: Math.round(Number(minBuy) * 100),
+        maxBuyIn: Math.round(Number(maxBuy) * 100),
+      });
       navigate(`/table/${table.id}`);
     } catch (err) {
       setError(err.message);
@@ -74,13 +89,38 @@ function CreateGameModal({ token, user, onClose }) {
                 key={s.sb}
                 type="button"
                 className={`chip-btn ${smallBlind === s.sb ? 'chip-btn--on' : ''}`}
-                onClick={() => setSmallBlind(s.sb)}
+                onClick={() => pickStake(s.sb)}
               >
                 {s.label}
               </button>
             ))}
           </div>
-          <p className="create__hint">Buy-in {fmt(smallBlind * 100)} – {fmt(smallBlind * 400)}</p>
+        </div>
+
+        <div className="field create__field">
+          <span className="field__label">Buy-in (tokens)</span>
+          <div className="create__buyins">
+            <input
+              className="field__input"
+              inputMode="decimal"
+              value={minBuy}
+              onChange={(e) => setMinBuy(e.target.value)}
+              aria-label="Minimum buy-in"
+              required
+            />
+            <span className="create__buyins-sep">–</span>
+            <input
+              className="field__input"
+              inputMode="decimal"
+              value={maxBuy}
+              onChange={(e) => setMaxBuy(e.target.value)}
+              aria-label="Maximum buy-in"
+              required
+            />
+          </div>
+          <p className="create__hint">
+            Anywhere from {fmt(smallBlind * 2 * 10)} to {fmt(smallBlind * 2 * 1000)} tokens.
+          </p>
         </div>
 
         <div className="field create__field">
@@ -721,6 +761,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
             <span>Room</span>
             <span>Blinds</span>
             <span>Buy-in</span>
+            <span>7-2 game</span>
             <span>Seats</span>
           </div>
 
@@ -728,12 +769,12 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
           {tables === null && !error && <p className="lob__empty">Shuffling up…</p>}
           {tables?.map((t) => (
             <Link key={t.id} to={`/table/${t.id}`} className="room-row">
-              <span className="room-row__name">
-                {t.name}
-                {t.sevenDeuce && <span className="room-row__code room-row__code--72">7-2 game</span>}
-              </span>
+              <span className="room-row__name">{t.name}</span>
               <span className="room-row__stake">{fmt(t.smallBlind)} / {fmt(t.bigBlind)}</span>
               <span className="room-row__buyin">{fmt(t.minBuyIn)} – {fmt(t.maxBuyIn)}</span>
+              <span className={`room-row__72 ${t.sevenDeuce ? 'room-row__72--on' : ''}`}>
+                {t.sevenDeuce ? 'On' : 'Off'}
+              </span>
               <span className="room-row__seats">
                 <SeatMap seats={t.seats} />
                 <span className="room-row__count">

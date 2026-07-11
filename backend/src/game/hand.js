@@ -38,7 +38,6 @@ export class Hand {
     this.result = null;
 
     this.currentBet = 0;
-    this.minRaiseSize = bigBlind;
     this.actedSinceFullRaise = new Set();
     this.actor = -1;
     this.straddler = null;
@@ -69,7 +68,6 @@ export class Hand {
       this.#postBlind(utgIdx, this.bigBlind * 2, 'straddle');
       this.straddler = this.players[utgIdx].id;
       this.currentBet = this.bigBlind * 2;
-      this.minRaiseSize = this.bigBlind * 2;
       lastToAct = utgIdx;
     }
 
@@ -130,6 +128,12 @@ export class Hand {
     return this.players.reduce((sum, p) => sum + p.contributed, 0);
   }
 
+  // Club rule: a raise must at least double the current bet (an opening bet
+  // must be at least the big blind).
+  #fullMinTo() {
+    return this.currentBet === 0 ? this.bigBlind : this.currentBet * 2;
+  }
+
   legalActions(playerId) {
     if (this.phase !== 'acting') return null;
     const p = this.players[this.actor];
@@ -146,7 +150,7 @@ export class Hand {
       call: toCall > 0 ? toCall : false,
       raise: canRaise
         ? {
-            minTo: Math.min(this.currentBet + this.minRaiseSize, maxRaiseTo),
+            minTo: Math.min(this.#fullMinTo(), maxRaiseTo),
             maxTo: maxRaiseTo,
           }
         : false,
@@ -192,7 +196,7 @@ export class Hand {
         if (this.actedSinceFullRaise.has(p.id)) {
           throw new Error('Action has not been reopened — you can only call or fold');
         }
-        const fullMinTo = this.currentBet + this.minRaiseSize;
+        const fullMinTo = this.#fullMinTo();
         const isAllIn = to === maxRaiseTo;
         if (to < fullMinTo && !isAllIn) {
           throw new Error(`Minimum raise is to ${fullMinTo}`);
@@ -202,7 +206,6 @@ export class Hand {
         this.#pay(p, to - p.streetContributed);
 
         if (isFullRaise) {
-          this.minRaiseSize = to - this.currentBet;
           this.actedSinceFullRaise = new Set();
         }
         this.actedSinceFullRaise.add(p.id);
@@ -258,7 +261,6 @@ export class Hand {
     this.#dealNextStreet();
 
     this.currentBet = 0;
-    this.minRaiseSize = this.bigBlind;
     this.actedSinceFullRaise = new Set();
     for (const p of this.players) {
       p.streetContributed = 0;

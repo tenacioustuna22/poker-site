@@ -200,12 +200,25 @@ test('three-way chop splits the pot exactly', () => {
   assert.equal(stack(h, 'bb'), 500);
 });
 
-test('min-raise enforcement', () => {
+test('min-raise enforcement: every raise must at least double the current bet', () => {
   const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
-  assert.throws(() => h.act('btn', { type: 'raise', to: 30 }), /Minimum raise/);
+  assert.throws(() => h.act('btn', { type: 'raise', to: 30 }), /Minimum raise is to 40/);
   h.act('btn', { type: 'raise', to: 60 });
-  assert.throws(() => h.act('sb', { type: 'raise', to: 80 }), /Minimum raise/);
-  h.act('sb', { type: 'raise', to: 100 });
+  assert.equal(h.legalActions('sb').raise.minTo, 120, 'double the 60, not 60 plus the last increment');
+  assert.throws(() => h.act('sb', { type: 'raise', to: 100 }), /Minimum raise is to 120/);
+  h.act('sb', { type: 'raise', to: 120 });
+  assert.equal(h.legalActions('bb').raise.minTo, 240, 'and it keeps doubling');
+});
+
+test('postflop: an opening bet needs only the big blind, a raise doubles it', () => {
+  const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
+  h.act('btn', { type: 'call' });
+  h.act('sb', { type: 'call' });
+  h.act('bb', { type: 'check' });
+  assert.equal(h.street, 'flop');
+  assert.equal(h.legalActions('sb').raise.minTo, 20, 'opening bet: at least the big blind');
+  h.act('sb', { type: 'raise', to: 50 });
+  assert.equal(h.legalActions('bb').raise.minTo, 100, 'raising the 50 bet takes at least 100');
 });
 
 test('cannot check facing a bet; cannot call nothing', () => {
@@ -235,7 +248,7 @@ test('short all-in raise does not reopen action for the original bettor', () => 
   const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20 });
   h.act('btn', { type: 'raise', to: 100 });
   h.act('sb', { type: 'fold' });
-  // bb all-in for 130: raise of 30 < min raise size (80) -> short all-in
+  // bb all-in for 130 over the 100: short of the full min raise (200)
   h.act('bb', { type: 'raise', to: 130 });
   assert.equal(h.currentActorId(), 'btn');
   const legal = h.legalActions('btn');
@@ -362,7 +375,7 @@ test('straddle: min raise over the straddle is to 4xBB', () => {
   assert.equal(h.legalActions('btn').raise.minTo, 80);
   assert.throws(() => h.act('btn', { type: 'raise', to: 60 }), /Minimum raise is to 80/);
   h.act('btn', { type: 'raise', to: 80 });
-  assert.equal(h.legalActions('sb').raise.minTo, 120);
+  assert.equal(h.legalActions('sb').raise.minTo, 160, 'double the 80');
 });
 
 test('straddle: folded to the straddler wins the blinds without a showdown', () => {

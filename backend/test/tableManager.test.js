@@ -229,6 +229,28 @@ test('the +15s button extends the clock from a finite bank; timeout auto-acts', 
   m.stop();
 });
 
+test('createTable honors a custom buy-in range and rejects a bad one', async () => {
+  const m = await newManager();
+  const t = await m.createTable({
+    name: 'Deep Game',
+    smallBlind: 10,
+    minBuyIn: 4000,
+    maxBuyIn: 10000,
+    createdBy: alice,
+  });
+  assert.equal(t.minBuyIn, 4000);
+  assert.equal(t.maxBuyIn, 10000);
+  await assert.rejects(
+    m.createTable({ name: 'Too Short', smallBlind: 10, minBuyIn: 100, maxBuyIn: 4000, createdBy: alice }),
+    /Buy-ins must be/
+  );
+  await assert.rejects(
+    m.createTable({ name: 'Backwards', smallBlind: 10, minBuyIn: 4000, maxBuyIn: 2000, createdBy: alice }),
+    /Buy-ins must be/
+  );
+  m.stop();
+});
+
 test('a heads-up all-in offers run-it-twice and the runout is paced by the manager', async () => {
   const m = new TableManager({
     nextHandDelayMs: 25,
