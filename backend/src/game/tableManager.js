@@ -285,6 +285,7 @@ export class TableManager {
   listTables() {
     return [...this.tables.values()]
       .filter((t) => !this.meta.get(t.id)?.isPrivate)
+      .sort((a, b) => a.smallBlind - b.smallBlind || a.id - b.id)
       .map((t) => {
         const { inviteCode: _omit, ...entry } = this.#entry(t);
         return entry;
