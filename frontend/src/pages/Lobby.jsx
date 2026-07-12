@@ -10,7 +10,7 @@ import {
   logoutAll,
   getHands,
   getTransactions,
-  setAutorenew,
+  renewMembership,
   setStatsPublic,
   setup2fa,
   enable2fa,
@@ -786,19 +786,22 @@ function BalanceCard({ token, user, onUser }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
 
   const until = user.member_until ? new Date(user.member_until) : null;
   const active = until && until > new Date();
   const daysLeft = active ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
 
-  async function toggleAutorenew(on) {
+  async function renew() {
     setBusy(true);
     setError('');
     try {
-      const membership = await setAutorenew(token, on);
+      const membership = await renewMembership(token);
       onUser({ ...user, ...membership });
+      setConfirming(false);
     } catch (err) {
       setError(err.message);
+      setConfirming(false);
     }
     setBusy(false);
   }
@@ -820,39 +823,44 @@ function BalanceCard({ token, user, onUser }) {
             </p>
           ) : (
             <p className="balance-card__member">
-              {until
-                ? 'Expired — ask the host for a new month.'
-                : 'Inactive — ask the host to switch it on.'}
+              {until ? 'Expired — renew to take a seat.' : 'Inactive — start a month to take a seat.'}
             </p>
           )}
-          <div className="member__actions balance-card__autorenew">
-            {user.member_autorenew ? (
-              <button
-                type="button"
-                className="member__cancel"
-                disabled={busy}
-                onClick={() => toggleAutorenew(false)}
-              >
-                Turn off auto-renew
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="member__start"
-                disabled={busy}
-                onClick={() => toggleAutorenew(true)}
-              >
-                Turn on auto-renew
-              </button>
-            )}
-          </div>
+          {!active && (
+            <div className="member__actions balance-card__renew">
+              {confirming ? (
+                <>
+                  <button type="button" className="member__start" disabled={busy} onClick={renew}>
+                    {busy ? 'Renewing…' : 'Confirm — 5 tokens'}
+                  </button>
+                  <button
+                    type="button"
+                    className="member__cancel"
+                    disabled={busy}
+                    onClick={() => setConfirming(false)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="member__start"
+                  disabled={busy}
+                  onClick={() => setConfirming(true)}
+                >
+                  {until ? 'Renew membership — 5 tokens' : 'Start membership — 5 tokens'}
+                </button>
+              )}
+            </div>
+          )}
           {error && <p className="code-form__error">{error}</p>}
         </>
       )}
       <p className="balance-card__note">
         {user.is_member
           ? 'Contact me for deposits and withdrawals.'
-          : 'Ask the host to switch on your membership to take a seat.'}
+          : 'One month at a time — renew only when it runs out.'}
       </p>
       <button type="button" className="wallet__withdraw" onClick={() => setHistoryOpen(true)}>
         Transaction history

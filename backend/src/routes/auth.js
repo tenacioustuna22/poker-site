@@ -37,7 +37,7 @@ router.post('/login', async (req, res) => {
 
   const { rows } = await query(
     `SELECT id, username, password_hash, token_balance, token_version, totp_enabled, totp_secret,
-            is_admin, member_until, member_autorenew, stats_public,
+            is_admin, member_until, stats_public,
             (is_admin OR (member_until IS NOT NULL AND member_until > now())) AS is_member
      FROM users WHERE username = $1`,
     [username]
@@ -64,7 +64,6 @@ router.post('/login', async (req, res) => {
       is_admin: user.is_admin,
       is_member: user.is_member,
       member_until: user.member_until,
-      member_autorenew: user.member_autorenew,
       stats_public: user.stats_public,
     },
   });

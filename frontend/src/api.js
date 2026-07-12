@@ -46,8 +46,8 @@ export const findTableByCode = (token, code) =>
 
 export const getTransactions = (token) => request('/api/users/me/transactions', { token });
 
-export const setAutorenew = (token, on) =>
-  request('/api/users/me/autorenew', { method: 'POST', body: { on }, token });
+export const renewMembership = (token) =>
+  request('/api/users/me/renew-membership', { method: 'POST', body: {}, token });
 
 export const getAdminOverview = (token) => request('/api/admin/overview', { token });
 

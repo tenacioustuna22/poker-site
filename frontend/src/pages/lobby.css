@@ -518,7 +518,7 @@
   color: var(--ink-dim);
   margin: 0 0 0.6rem;
 }
-.balance-card__autorenew {
+.balance-card__renew {
   margin: 0 0 1.6rem;
 }
 .balance-card__note {

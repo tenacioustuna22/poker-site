@@ -59,7 +59,6 @@ export async function registerUser(username, password, inviteCode) {
         is_admin: user.is_admin,
         is_member: user.is_admin,
         member_until: null,
-        member_autorenew: false,
       },
     };
   } catch (err) {

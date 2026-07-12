@@ -17,7 +17,7 @@ import notesRoutes from './routes/notes.js';
 import { pool } from './db/pool.js';
 import { TableManager } from './game/tableManager.js';
 import { attachTableSockets } from './sockets/tables.js';
-import { renewDue, lapsedSeated } from './services/membership.js';
+import { lapsedSeated } from './services/membership.js';
 import { log } from './log.js';
 
 const PORT = process.env.PORT || 4000;
@@ -97,17 +97,14 @@ const io = new Server(httpServer, { cors: { origin: CLIENT_ORIGIN } });
 
 attachTableSockets(io, manager);
 
-// Memberships run on the clock: opted-in renewals settle the moment a term
-// lapses, and a player whose membership ran out mid-session keeps their seat
-// for six hours (or until they stand up) before being cashed out after the
-// current hand.
+// A player whose membership ran out mid-session keeps their seat for six hours
+// (or until they stand up) before being cashed out after the current hand.
+// Nothing renews on its own — a month is only ever bought by an explicit click.
 const MEMBERSHIP_SWEEP_MS = 60000;
 const MEMBERSHIP_GRACE_MS = 6 * 60 * 60 * 1000;
 const lapseFlagged = new Set();
 const membershipTimer = setInterval(async () => {
   try {
-    const renewed = await renewDue();
-    if (renewed.length) log.info({ users: renewed }, 'memberships auto-renewed');
     const lapsed = await lapsedSeated(MEMBERSHIP_GRACE_MS);
     const stillLapsed = new Set(lapsed.map((l) => `${l.table_id}:${l.user_id}`));
     for (const key of lapseFlagged) if (!stillLapsed.has(key)) lapseFlagged.delete(key);

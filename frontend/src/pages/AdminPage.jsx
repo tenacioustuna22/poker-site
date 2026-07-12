@@ -211,9 +211,6 @@ export default function AdminPage({ token, user }) {
                       <>
                         <span className={`admin__memberState ${memberStatus(p).cls}`}>
                           {memberStatus(p).label}
-                          {p.member_autorenew && (
-                            <i className="admin__memberAuto" title="Auto-renews from their balance">auto</i>
-                          )}
                         </span>
                         <span className="admin__memberBtns">
                           <button

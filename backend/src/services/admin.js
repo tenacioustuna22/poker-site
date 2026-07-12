@@ -26,7 +26,7 @@ export async function assertMember(userId) {
 
 export async function listPlayers() {
   const { rows } = await query(
-    `SELECT u.id, u.username, u.token_balance, u.member_until, u.member_autorenew,
+    `SELECT u.id, u.username, u.token_balance, u.member_until,
             (u.member_until IS NOT NULL AND u.member_until > now()) AS is_member,
             u.is_admin, u.totp_enabled,
             u.created_at, u.reset_requested_at, coalesce(sum(ts.chips), 0)::int AS chips_in_play
@@ -67,25 +67,42 @@ export async function recentAdjustments(limit = 20) {
 }
 
 // Granting adds a month on top of whatever term remains (or starts one now);
-// revoking ends the term immediately and shuts off the player's auto-renew
-// so the sweep can't quietly undo the host's call.
+// revoking ends the term immediately. A comped month moves no tokens, but it
+// still lands in the ledger at 0.00 so the books can count what was given away
+// alongside what was paid for.
 export async function setMember(userId, member) {
-  const { rows } = Boolean(member)
-    ? await query(
-        `UPDATE users
-         SET member_until = GREATEST(coalesce(member_until, now()), now()) + interval '1 month'
-         WHERE id = $1
-         RETURNING id, member_until, member_autorenew`,
-        [userId]
-      )
-    : await query(
-        `UPDATE users SET member_until = NULL, member_autorenew = false
-         WHERE id = $1
-         RETURNING id, member_until, member_autorenew`,
-        [userId]
-      );
-  if (!rows[0]) throw new Error('No such player');
-  return rows[0];
+  if (!member) {
+    const { rows } = await query(
+      `UPDATE users SET member_until = NULL WHERE id = $1 RETURNING id, member_until`,
+      [userId]
+    );
+    if (!rows[0]) throw new Error('No such player');
+    return rows[0];
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `UPDATE users
+       SET member_until = GREATEST(coalesce(member_until, now()), now()) + interval '1 month'
+       WHERE id = $1
+       RETURNING id, member_until`,
+      [userId]
+    );
+    if (!rows[0]) throw new Error('No such player');
+    await client.query(
+      `INSERT INTO token_transactions (user_id, amount, type, note)
+       VALUES ($1, '0.00', 'membership_grant', 'Host-granted month')`,
+      [userId]
+    );
+    await client.query('COMMIT');
+    return rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 // Positive credits, negative debits; a debit can't take the balance below

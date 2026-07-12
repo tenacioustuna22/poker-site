@@ -21,6 +21,14 @@ after(async () => {
 const expire = (id, ago = '1 hour') =>
   pool.query(`UPDATE users SET member_until = now() - interval '${ago}' WHERE id = $1`, [id]);
 
+const ledgerOf = async (id) =>
+  (
+    await pool.query(
+      `SELECT amount, type FROM token_transactions WHERE user_id = $1 ORDER BY id`,
+      [id]
+    )
+  ).rows;
+
 test('granting adds a month; the term running out closes the gate by itself', async () => {
   const id = await createUser(pool, 'mia', '20.00');
   await assert.rejects(admin.assertMember(id), /ask the host/);
@@ -35,61 +43,53 @@ test('granting adds a month; the term running out closes the gate by itself', as
   await assert.rejects(admin.assertMember(id), /ask the host/, 'expiry needs no admin action');
 });
 
-test('auto-renew: 5 tokens buys the next month at expiry, through the ledger', async () => {
+test('a comped month costs nothing but still lands in the ledger', async () => {
+  const id = await createUser(pool, 'gus', '20.00');
+  await admin.setMember(id, true);
+
+  assert.deepEqual(await ledgerOf(id), [{ amount: '0.00', type: 'membership_grant' }]);
+  assert.equal(await getBalance(pool, id), '20.00', 'a grant moves no tokens');
+});
+
+test('renewing buys a month for 5 tokens, through the ledger', async () => {
   const id = await createUser(pool, 'noah', '12.00');
-  await admin.setMember(id, true);
-  await membership.setAutorenew(id, true);
-  await expire(id);
 
-  const renewed = await membership.renewDue();
-  assert.ok(renewed.includes(id));
+  const m = await membership.renewMembership(id);
+  assert.equal(m.is_member, true);
+  assert.ok(new Date(m.member_until) > new Date());
   assert.equal(await getBalance(pool, id), '7.00');
-  const m = await membership.membershipOf(id);
-  assert.equal(m.is_member, true);
-
-  const { rows } = await pool.query(
-    `SELECT amount, type FROM token_transactions WHERE user_id = $1`,
-    [id]
-  );
-  assert.deepEqual(rows, [{ amount: '-5.00', type: 'membership' }]);
+  assert.deepEqual(await ledgerOf(id), [{ amount: '-5.00', type: 'membership' }]);
 });
 
-test('no renewal without the opt-in, or without the balance to cover it', async () => {
-  const broke = await createUser(pool, 'liv', '3.00');
-  await admin.setMember(broke, true);
-  await membership.setAutorenew(broke, true);
-  await expire(broke);
-  assert.ok(!(await membership.renewDue()).includes(broke), 'short balance stays lapsed');
-  assert.equal(await getBalance(pool, broke), '3.00');
-
-  const noOptIn = await createUser(pool, 'eli', '50.00');
-  await admin.setMember(noOptIn, true);
-  await expire(noOptIn);
-  assert.ok(!(await membership.renewDue()).includes(noOptIn), 'never charged without consent');
-  assert.equal(await getBalance(pool, noOptIn), '50.00');
-});
-
-test('opting in while lapsed settles the renewal immediately', async () => {
-  const id = await createUser(pool, 'ava', '9.00');
+test('a member cannot renew early — no paying for time you are not using', async () => {
+  const id = await createUser(pool, 'eli', '50.00');
   await admin.setMember(id, true);
-  await expire(id);
 
-  const m = await membership.setAutorenew(id, true);
-  assert.equal(m.is_member, true);
-  assert.equal(await getBalance(pool, id), '4.00');
+  await assert.rejects(membership.renewMembership(id), /still active/);
+  assert.equal(await getBalance(pool, id), '50.00', 'the refusal charges nothing');
+
+  await expire(id);
+  await membership.renewMembership(id);
+  assert.equal(await getBalance(pool, id), '45.00', 'once lapsed it goes through');
 });
 
-test('revoking ends the term and shuts auto-renew off with it', async () => {
+test('no renewal without the balance to cover it', async () => {
+  const broke = await createUser(pool, 'liv', '3.00');
+
+  await assert.rejects(membership.renewMembership(broke), /need 5.00 tokens/);
+  assert.equal(await getBalance(pool, broke), '3.00');
+  assert.equal((await membership.membershipOf(broke)).is_member, false);
+  assert.deepEqual(await ledgerOf(broke), [], 'a refused renewal writes nothing');
+});
+
+test('revoking ends the term immediately', async () => {
   const id = await createUser(pool, 'zed', '30.00');
   await admin.setMember(id, true);
-  await membership.setAutorenew(id, true);
 
   await admin.setMember(id, false);
   const m = await membership.membershipOf(id);
   assert.equal(m.is_member, false);
-  assert.equal(m.member_autorenew, false);
   assert.equal(m.member_until, null);
-  assert.ok(!(await membership.renewDue()).includes(id), 'the sweep cannot undo the host');
   assert.equal(await getBalance(pool, id), '30.00');
 });
 
