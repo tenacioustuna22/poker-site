@@ -163,6 +163,21 @@ If the folder syncs to OneDrive/Google Drive, the backups leave the house
 for free. Restoring is `psql -U poker -d poker -f <file>` into an empty
 database.
 
+## 6b. The audit books
+
+A read-only snapshot of the economy every 30 minutes, so you can see who owns
+what, prove every token traces back to a mint, and catch anything that moved
+outside the ledger:
+
+```powershell
+schtasks /create /tn "PokerAudit" /sc minute /mo 30 `
+  /tr "powershell -NoProfile -ExecutionPolicy Bypass -File C:\poker\scripts\audit-task.ps1"
+```
+
+It writes CSVs to `C:\poker-audit` — put that inside the synced folder from the
+last step and the audit trail leaves the house too. Full details, including the
+Excel setup, are in [AUDIT.md](AUDIT.md).
+
 ## 7. Updating to new code
 
 ```powershell
@@ -219,5 +234,13 @@ errand and the URL never changes.
    install command on the spare PC; remove the connector from the old
    machine (Zero Trust → Tunnels → your tunnel → Connectors). The public
    hostname follows the tunnel, so friends notice nothing.
-5. On this machine: `nssm remove NoRakeClub confirm`, and re-enable your
-   normal sleep settings.
+5. Re-create the two scheduled tasks on the spare PC — the backup
+   (step 6) and the audit (step 6b). The scripts themselves arrive with
+   `git clone`, and the history in `C:\poker-audit` arrives with the cloud
+   sync, so only the schedules are machine-local. **Delete the audit task on
+   the old machine first** (`schtasks /delete /tn "PokerAudit"`): two boxes
+   appending to the same synced history would interleave snapshots. Keep
+   `C:\poker-audit` at the same path on both machines so the Power Query
+   connections inside `Audit.xlsx` keep resolving.
+6. On this machine: `nssm remove NoRakeClub confirm`, `schtasks /delete /tn
+   "PokerBackup"`, and re-enable your normal sleep settings.
