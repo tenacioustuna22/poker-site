@@ -141,7 +141,7 @@ function PlayerModal({ seat, note, canKick, chatMuted, busy, error, onSaveNote, 
   );
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect, isStraddler, postedBlind }) {
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect, isStraddler, postedBlind, canStraddle, onToggleStraddle }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -183,6 +183,17 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
             </>
           )}
         </span>
+      )}
+      {isMe && canStraddle && (
+        <button
+          type="button"
+          className={`seat__straddleBtn ${seat.straddleNext ? 'seat__straddleBtn--on' : ''}`}
+          aria-pressed={seat.straddleNext}
+          title="Post a live straddle (2× the big blind) when it's your turn under the gun next hand"
+          onClick={onToggleStraddle}
+        >
+          Straddle
+        </button>
       )}
       <div
         className={`seat__bubble ${isActor ? 'seat__bubble--actor' : ''} ${!isMe && onInspect ? 'seat__bubble--click' : ''}`}
@@ -617,15 +628,6 @@ export default function TablePage({ token, user, onUser }) {
           {seated && (
             <>
               <button
-                type="button"
-                className={`tbl__mini ${st.seats[mySeatIdx].straddleNext ? 'tbl__mini--on' : ''}`}
-                aria-pressed={st.seats[mySeatIdx].straddleNext}
-                title="Post a live straddle (2× the big blind) whenever you're under the gun"
-                onClick={() => send('table:straddle', { on: !st.seats[mySeatIdx].straddleNext })}
-              >
-                Straddle
-              </button>
-              <button
               type="button"
               className="tbl__mini"
               onClick={() => { setModalError(''); setTopUpOpen(true); }}
@@ -828,6 +830,8 @@ export default function TablePage({ token, user, onUser }) {
               hasNote={seat ? Boolean(notes[seat.userId]) : false}
               onInspect={seat ? () => { setInspectError(''); setInspect(seat.userId); } : undefined}
               onTake={() => { setModalError(''); setBuySeat(i); }}
+              canStraddle={i === mySeatIdx && st.nextStraddleSeat === i}
+              onToggleStraddle={() => send('table:straddle', { on: !seat.straddleNext })}
             />
           ))}
 

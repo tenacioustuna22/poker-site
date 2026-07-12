@@ -259,6 +259,16 @@ export class Table {
     return eligible[0];
   }
 
+  // Projects who will be under the gun next hand so the frontend can offer
+  // that player the straddle toggle a round ahead of their turn to post it.
+  #projectedUtgSeat() {
+    const eligible = this.#eligibleSeats();
+    if (this.button === -1 || eligible.length < 3) return -1;
+    const nextButton = this.#nextButton(eligible);
+    const pos = eligible.indexOf(nextButton);
+    return eligible[(pos + 3) % eligible.length];
+  }
+
   act(userId, action) {
     if (!this.hand || this.hand.phase === 'complete') throw new Error('No hand in progress');
     this.hand.act(userId, action);
@@ -348,6 +358,7 @@ export class Table {
       button: this.button,
       sbSeat: this.sbSeat,
       bbSeat: this.bbSeat,
+      nextStraddleSeat: this.#projectedUtgSeat(),
       seats: this.seats.map((s) => {
         if (!s) return null;
         const hp = handRunning ? this.#handPlayer(s.userId) : null;
