@@ -308,14 +308,18 @@ body {
   position: fixed;
   inset: 0;
   z-index: 30;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: rgba(5, 9, 7, 0.6);
   padding: 1rem;
+  overflow-y: auto;
 }
 .modal__card {
   width: 100%;
   max-width: 22rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
   background: var(--card);
   color: var(--ink);
   border-radius: 18px;
