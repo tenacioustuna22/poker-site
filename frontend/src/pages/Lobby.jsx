@@ -537,27 +537,27 @@ function StatsCard({ token }) {
   }, [token]);
 
   return (
-    <div className="rail-card">
-      <p className="rail-card__label">Your stats</p>
-      {error && <p className="rail-card__error">{error}</p>}
-      {!stats && !error && <p className="profile__wait">Counting your chips…</p>}
+    <div className="rail-note stats-card">
+      <p className="code-form__label">Your stats</p>
+      {error && <p className="code-form__error">{error}</p>}
+      {!stats && !error && <p className="lb__empty">Counting your chips…</p>}
       {stats && (
-        <div className="profile__grid">
-          <div className="profile__stat">
-            <span className="profile__value">{pct(stats.hands_participated, stats.hands_played)}</span>
-            <span className="profile__label" title="Hands where you voluntarily put chips in preflop">VPIP</span>
+        <div className="stats-card__grid">
+          <div className="stats-card__cell">
+            <span className="stats-card__value">{pct(stats.hands_participated, stats.hands_played)}</span>
+            <span className="stats-card__label" title="Hands where you voluntarily put chips in preflop">VPIP</span>
           </div>
-          <div className="profile__stat">
-            <span className="profile__value">{pct(stats.pfr_n, stats.hands_played)}</span>
-            <span className="profile__label" title="Hands you opened with a raise preflop">PFR</span>
+          <div className="stats-card__cell">
+            <span className="stats-card__value">{pct(stats.pfr_n, stats.hands_played)}</span>
+            <span className="stats-card__label" title="Hands you opened with a raise preflop">PFR</span>
           </div>
-          <div className="profile__stat">
-            <span className="profile__value">{pct(stats.cbet_n, stats.cbet_opp_n)}</span>
-            <span className="profile__label" title="How often you bet the flop after raising preflop">C-bet</span>
+          <div className="stats-card__cell">
+            <span className="stats-card__value">{pct(stats.cbet_n, stats.cbet_opp_n)}</span>
+            <span className="stats-card__label" title="How often you bet the flop after raising preflop">C-bet</span>
           </div>
-          <div className="profile__stat">
-            <span className="profile__value">{pct(stats.showdown_n, stats.saw_flop_n)}</span>
-            <span className="profile__label" title="How often you reached showdown after seeing the flop">WTSD</span>
+          <div className="stats-card__cell">
+            <span className="stats-card__value">{pct(stats.showdown_n, stats.saw_flop_n)}</span>
+            <span className="stats-card__label" title="How often you reached showdown after seeing the flop">WTSD</span>
           </div>
         </div>
       )}
