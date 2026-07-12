@@ -182,19 +182,21 @@ try {
       `membership=${n(econ.membership_revenue)} (${econ.months_paid} paid, ${econ.months_comped} comped)`
   );
 
+  // Plain ASCII: this goes to audit.log through a PowerShell redirect, which
+  // mangles anything fancier.
   if (econ.reconciles) {
-    console.log('BALANCED — every token in circulation traces to a ledger row');
+    console.log('BALANCED - every token in circulation traces to a ledger row');
   } else {
-    console.log(`MISMATCH — circulation ${n(econ.circulation)} vs supply ${n(econ.external_supply)}`);
+    console.log(`MISMATCH - circulation ${n(econ.circulation)} vs supply ${n(econ.external_supply)}`);
     if (!econ.balances_backed) {
-      console.log('  · a wallet balance moved without a ledger row');
+      console.log('  * a wallet balance moved without a ledger row');
     }
     if (!econ.chips_backed) {
-      console.log('  · chips are on a table that no buy-in paid for');
+      console.log('  * chips are on a table that no buy-in paid for');
     }
     if (Number(econ.unknown_rows) > 0) {
       console.log(
-        `  · ${econ.unknown_rows} ledger rows of an unrecognised type, totalling ${n(econ.unknown_total)}`
+        `  * ${econ.unknown_rows} ledger rows of an unrecognised type, totalling ${n(econ.unknown_total)}`
       );
     }
     process.exitCode = 1;
