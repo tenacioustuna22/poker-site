@@ -141,8 +141,29 @@ test('leaderboard splits monthly and all-time windows', async () => {
   const { monthly, allTime } = await store.leaderboard();
   assert.equal(monthly[0].username, 'alice', 'this month alice is up');
   assert.equal(monthly[0].net, 120);
-  assert.equal(monthly.find((r) => r.username === 'bob').net, -120);
+  assert.equal(monthly.find((r) => r.username === 'bob'), undefined, 'bob is down this month, excluded');
   assert.equal(allTime[0].username, 'bob', 'all-time bob is up thanks to the old pot');
   assert.equal(allTime[0].net, 380);
-  assert.equal(allTime.find((r) => r.username === 'alice').net, -380);
+  assert.equal(allTime.find((r) => r.username === 'alice'), undefined, 'alice is down all-time, excluded');
+});
+
+test('leaderboard caps each window at the top 5', async () => {
+  const users = [];
+  for (let i = 0; i < 7; i++) users.push(await createUser(pool, `lb_${i}`, '0.00'));
+  const { rows } = await pool.query(
+    `INSERT INTO hands (table_id, board, pot, result, played_at)
+     VALUES ($1, '{}', 1000, '{}', now()) RETURNING id`,
+    [tableId]
+  );
+  const values = users.map((_, i) => `($1, $${i + 2}, true, false, false, false, false, false, true, ${(i + 1) * 100})`).join(', ');
+  await pool.query(
+    `INSERT INTO hand_players (hand_id, user_id, vpip, pfr, saw_flop, cbet_opp, cbet, showdown, won, chips_delta)
+     VALUES ${values}`,
+    [rows[0].id, ...users]
+  );
+
+  const { monthly, allTime } = await store.leaderboard();
+  assert.equal(monthly.length, 5);
+  assert.equal(allTime.length, 5);
+  assert.equal(monthly[0].username, 'lb_6', 'highest net leads');
 });

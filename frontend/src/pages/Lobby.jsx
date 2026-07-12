@@ -703,11 +703,6 @@ function MembershipCard({ token, user, onUser }) {
   const [error, setError] = useState('');
   if (user.is_admin) return null;
 
-  const until = user.member_until ? new Date(user.member_until) : null;
-  const active = until && until > new Date();
-  const daysLeft = active ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
-  const untilLabel = until?.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
-
   async function toggle(on) {
     setBusy(true);
     setError('');
@@ -722,16 +717,6 @@ function MembershipCard({ token, user, onUser }) {
 
   return (
     <div className="rail-note member">
-      <p className="member__line">
-        {active ? `Member · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : 'Membership inactive'}
-      </p>
-      <p className="member__detail">
-        {active
-          ? `Your membership runs through ${untilLabel}.`
-          : until
-            ? 'Your membership has expired — turn on auto-renew or ask the host for a new month.'
-            : 'Ask the host to switch on your membership to take a seat.'}
-      </p>
       <p className="member__detail">
         Auto-renew: when your month runs out, 5.00 tokens come out of your balance and a month is
         added. Turn it off anytime.
@@ -764,6 +749,12 @@ function MembershipCard({ token, user, onUser }) {
 
 function BalanceCard({ token, user }) {
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  const until = user.member_until ? new Date(user.member_until) : null;
+  const active = until && until > new Date();
+  const daysLeft = active ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
+  const untilLabel = until?.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+
   return (
     <div className="rail-card">
       <p className="rail-card__label">Token balance</p>
@@ -771,6 +762,18 @@ function BalanceCard({ token, user }) {
         {Number(user.token_balance).toLocaleString('en-US', { minimumFractionDigits: 2 })}
         <span className="rail-card__unit">tokens</span>
       </p>
+      {!user.is_admin && (
+        <>
+          <p className="rail-card__label">Membership status</p>
+          <p className="balance-card__member">
+            {active
+              ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} left, runs through ${untilLabel}.`
+              : until
+                ? 'Expired — ask the host for a new month.'
+                : 'Inactive — ask the host to switch it on.'}
+          </p>
+        </>
+      )}
       <p className="balance-card__note">
         {user.is_member
           ? 'Contact me for deposits and withdrawals.'

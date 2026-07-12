@@ -137,7 +137,7 @@ export async function userStats(userId) {
 
 // Net winnings from recorded hands — chips_delta is zero-sum across each
 // hand, so this ranks who has taken chips off whom.
-export async function leaderboard(limit = 10) {
+export async function leaderboard(limit = 5) {
   const board = (since) =>
     pool
       .query(
@@ -149,6 +149,7 @@ export async function leaderboard(limit = 10) {
          JOIN users u ON u.id = hp.user_id
          ${since ? `WHERE h.played_at >= ${since}` : ''}
          GROUP BY u.id, u.username
+         HAVING sum(hp.chips_delta) >= 0
          ORDER BY net DESC, hands DESC
          LIMIT $1`,
         [limit]

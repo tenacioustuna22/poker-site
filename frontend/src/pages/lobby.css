@@ -469,6 +469,12 @@
   justify-content: center;
   gap: 1rem;
 }
+.balance-card__member {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-dim);
+  margin: 0 0 0.9rem;
+}
 .balance-card__note {
   font-size: 0.82rem;
   line-height: 1.45;
@@ -507,14 +513,6 @@
   border-radius: 14px;
   padding: 1.1rem 1.25rem;
   background: linear-gradient(180deg, rgba(29, 44, 66, 0.5), rgba(14, 20, 30, 0.35));
-}
-.member__line {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.02rem;
-  letter-spacing: -0.01em;
-  color: var(--ivory);
-  margin: 0 0 0.25rem;
 }
 .member__detail {
   font-size: 0.8rem;
