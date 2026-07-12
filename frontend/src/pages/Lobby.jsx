@@ -72,7 +72,7 @@ function CreateGameModal({ token, user, onClose }) {
     <div className="modal" role="dialog" aria-modal="true" aria-label="Create a game">
       <form className="modal__card" onSubmit={submit}>
         <h2 className="modal__title">Create a game</h2>
-        <p className="modal__note">No Limit Hold ’Em, zero rake.</p>
+        <p className="modal__note">No Limit Texas Hold ‘Em</p>
 
         <label className="field create__field">
           <span className="field__label">Game name</span>
@@ -142,7 +142,6 @@ function CreateGameModal({ token, user, onClose }) {
             />
             <span className="create__seatsVal">{seats}</span>
           </div>
-          <p className="create__hint">Up to {seats} players at the table.</p>
         </div>
 
         <div className="field create__field">
@@ -190,7 +189,7 @@ function CreateGameModal({ token, user, onClose }) {
           </div>
           <p className="create__hint">
             {sevenDeuce
-              ? 'Win a pot holding 7-2 offsuit — bluffs count — and everyone pays you a big blind.'
+              ? 'Win a pot with 7-2 offsuit and everyone pays you a big blind.'
               : 'No bounty for winning with 7-2 offsuit.'}
           </p>
         </div>
@@ -308,9 +307,8 @@ function TwoFactorBlock({ token, user, onUser }) {
       {!setup ? (
         <>
           <p className="twofa__state">
-            Two-factor sign-in asks for a 6-digit code from an app on your phone every time you
-            log in, on top of your password. Any authenticator app works — Google Authenticator,
-            Authy, Microsoft Authenticator, and 1Password are common choices.
+            Two-factor sign-in asks for a 6-digit code from an authenticator app on your phone
+            (Google Authenticator, Authy, etc.) on top of your password.
           </p>
           <button
             className="chip-btn"
@@ -632,11 +630,12 @@ function ProfileModal({ token, user, onUser, onClose, onToken, onSignOut, onHist
             </div>
 
             <div className="profile__vis">
-              <p className="profile__visNote">
-                {user.stats_public
-                  ? 'Your stats are public — public players can view them at the table, and you can view theirs.'
-                  : 'Your stats are private — no one can view them, and you can’t view other players’.'}
-              </p>
+              {user.stats_public && (
+                <p className="profile__visNote">
+                  Your stats are public — public players can view them at the table, and you can
+                  view theirs.
+                </p>
+              )}
               <button type="button" className="member__start" disabled={visBusy} onClick={toggleVisibility}>
                 {user.stats_public ? 'Make stats private' : 'Make stats public'}
               </button>

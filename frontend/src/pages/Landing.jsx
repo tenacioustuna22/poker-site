@@ -13,10 +13,6 @@ function Hero() {
       <h1 className="hero__title">
         The house<br />takes nothing.
       </h1>
-      <p className="hero__sub">
-        A private table for friends. Every hand rake-free. Whatever you win
-        is yours to keep — down to the last chip.
-      </p>
     </div>
   );
 }
@@ -207,11 +203,6 @@ function AuthCard({ onAuthed }) {
         </button>
       </form>
 
-      <p className="card__foot">
-        {isRegister
-          ? 'Invite-only — the host deals you in with tokens and a seat.'
-          : 'New here? Create an account with your invite code.'}
-      </p>
       {!isRegister && (
         <p className="card__foot">
           <button
