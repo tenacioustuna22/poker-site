@@ -82,7 +82,7 @@ test('no renewal without the balance to cover it', async () => {
   assert.deepEqual(await ledgerOf(broke), [], 'a refused renewal writes nothing');
 });
 
-test('revoking ends the term immediately', async () => {
+test('revoking ends the term immediately and leaves a trace', async () => {
   const id = await createUser(pool, 'zed', '30.00');
   await admin.setMember(id, true);
 
@@ -90,7 +90,36 @@ test('revoking ends the term immediately', async () => {
   const m = await membership.membershipOf(id);
   assert.equal(m.is_member, false);
   assert.equal(m.member_until, null);
-  assert.equal(await getBalance(pool, id), '30.00');
+  assert.equal(await getBalance(pool, id), '30.00', 'a revoke moves no tokens');
+  assert.deepEqual(await ledgerOf(id), [
+    { amount: '0.00', type: 'membership_grant' },
+    { amount: '0.00', type: 'membership_revoke' },
+  ]);
+});
+
+// The revoke is what explains a player buying two months the same day — the
+// books would otherwise show a double charge with no cause.
+test('a revoke lets the player buy a fresh month, and the ledger explains it', async () => {
+  const id = await createUser(pool, 'rex', '30.00');
+  await membership.renewMembership(id);
+  await assert.rejects(membership.renewMembership(id), /still active/);
+
+  await admin.setMember(id, false);
+  await membership.renewMembership(id);
+
+  assert.equal(await getBalance(pool, id), '20.00', 'two months, two charges');
+  assert.deepEqual(await ledgerOf(id), [
+    { amount: '-5.00', type: 'membership' },
+    { amount: '0.00', type: 'membership_revoke' },
+    { amount: '-5.00', type: 'membership' },
+  ]);
+});
+
+test('revoking an already-lapsed player writes nothing', async () => {
+  const id = await createUser(pool, 'ida', '30.00');
+
+  await admin.setMember(id, false);
+  assert.deepEqual(await ledgerOf(id), [], 'a no-op revoke is not worth recording');
 });
 
 test('seated players get a grace window after expiry before the sweep flags them', async () => {

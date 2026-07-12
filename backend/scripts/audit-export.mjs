@@ -51,7 +51,8 @@ const PLAYERS = `
 // the check honest if a type is ever added — an unrecognised one shows up in
 // unknown_rows instead of silently unbalancing the books.
 const TABLE_TYPES = `('buy_in', 'top_up', 'cash_out')`;
-const KNOWN_TYPES = `('admin', 'membership', 'membership_grant', 'buy_in', 'top_up', 'cash_out')`;
+const KNOWN_TYPES = `('admin', 'membership', 'membership_grant', 'membership_revoke',
+                      'buy_in', 'top_up', 'cash_out')`;
 
 const ECONOMY = `
   WITH t AS (

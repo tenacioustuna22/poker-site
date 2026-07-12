@@ -67,18 +67,12 @@ export async function recentAdjustments(limit = 20) {
 }
 
 // Granting adds a month on top of whatever term remains (or starts one now);
-// revoking ends the term immediately. A comped month moves no tokens, but it
-// still lands in the ledger at 0.00 so the books can count what was given away
-// alongside what was paid for.
+// revoking ends the term immediately. Neither moves a token, but both land in
+// the ledger at 0.00 so every membership the host touches leaves a trace — a
+// revoke is the one thing that lets a player buy a second month the same day,
+// so without it the books can't explain the charge.
 export async function setMember(userId, member) {
-  if (!member) {
-    const { rows } = await query(
-      `UPDATE users SET member_until = NULL WHERE id = $1 RETURNING id, member_until`,
-      [userId]
-    );
-    if (!rows[0]) throw new Error('No such player');
-    return rows[0];
-  }
+  if (!member) return revokeMember(userId);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -95,6 +89,38 @@ export async function setMember(userId, member) {
        VALUES ($1, '0.00', 'membership_grant', 'Host-granted month')`,
       [userId]
     );
+    await client.query('COMMIT');
+    return rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// Only a term that actually existed is worth recording — revoking a player who
+// was already lapsed is a no-op, and logging it would be noise in the books.
+async function revokeMember(userId) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: before } = await client.query(
+      `SELECT member_until FROM users WHERE id = $1 FOR UPDATE`,
+      [userId]
+    );
+    if (!before[0]) throw new Error('No such player');
+    const { rows } = await client.query(
+      `UPDATE users SET member_until = NULL WHERE id = $1 RETURNING id, member_until`,
+      [userId]
+    );
+    if (before[0].member_until) {
+      await client.query(
+        `INSERT INTO token_transactions (user_id, amount, type, note)
+         VALUES ($1, '0.00', 'membership_revoke', 'Host revoked the remaining term')`,
+        [userId]
+      );
+    }
     await client.query('COMMIT');
     return rows[0];
   } catch (err) {
