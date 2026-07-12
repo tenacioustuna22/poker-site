@@ -330,7 +330,7 @@ export default function TablePage({ token, user, onUser }) {
   const armedCall = useRef(0);
   const [muted, setMutedState] = useState(isMuted());
   const [chat, setChat] = useState([]);
-  const [chatOpen, setChatOpen] = useState(!compact);
+  const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [chatDraft, setChatDraft] = useState('');
   const chatOpenRef = useRef(false);

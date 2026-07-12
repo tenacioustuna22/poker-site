@@ -241,9 +241,12 @@ export async function closeTable(tableId) {
 }
 
 export async function seedTables(defs) {
-  const { rows } = await pool.query(`SELECT count(*)::int AS n FROM tables`);
-  if (rows[0].n > 0) return;
   for (const d of defs) {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM tables WHERE name = $1 AND is_private = false LIMIT 1`,
+      [d.name]
+    );
+    if (rows.length) continue;
     await pool.query(
       `INSERT INTO tables (name, small_blind, big_blind, min_buy_in, max_buy_in, max_seats)
        VALUES ($1, $2, $3, $4, $5, $6)`,

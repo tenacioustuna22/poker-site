@@ -5,6 +5,7 @@ import * as store from '../db/tableStore.js';
 import { log } from '../log.js';
 
 const DEFAULT_TABLES = [
+  { name: 'Micro Stakes', smallBlind: 5, bigBlind: 10, minBuyIn: 500, maxBuyIn: 2000 },
   { name: 'Small Stakes', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
   { name: 'Medium Stakes', smallBlind: 25, bigBlind: 50, minBuyIn: 1000, maxBuyIn: 4000 },
   { name: 'Large Stakes', smallBlind: 50, bigBlind: 100, minBuyIn: 2000, maxBuyIn: 8000 },
