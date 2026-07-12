@@ -815,6 +815,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
           <span className="brand__pip" aria-hidden="true">♠</span>
           <span className="brand__name">No Rake Club</span>
         </div>
+        <p className="lob__notice">Transactions will be handled daily around 9pm PST.</p>
         <div className="lob__bar-right">
           {user.is_admin && (
             <Link className="lob__signout" to="/admin">Admin</Link>

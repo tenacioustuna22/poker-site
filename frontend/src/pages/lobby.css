@@ -19,6 +19,19 @@
   box-shadow: 0 14px 34px -20px rgba(0, 0, 0, 0.85);
 }
 .lob__bar .brand { margin-bottom: 0; }
+.lob__notice {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  color: var(--sage);
+  white-space: nowrap;
+  pointer-events: none;
+}
 
 .lob__bar-right {
   display: flex;
@@ -758,6 +771,10 @@
 
 /* Phones: balance stays on top, the game list comes right after it, and the
    leaderboard + invite code drop below the rooms. */
+@media (max-width: 900px) {
+  .lob__notice { display: none; }
+}
+
 @media (max-width: 640px) {
   .lob__bar { padding: 0.8rem 1rem; }
   .lob__bar-right { gap: 0.55rem; }
