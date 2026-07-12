@@ -707,12 +707,17 @@ function LeaderboardCard({ token, user }) {
   );
 }
 
-function MembershipCard({ token, user, onUser }) {
+function BalanceCard({ token, user, onUser }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (user.is_admin) return null;
 
-  async function toggle(on) {
+  const until = user.member_until ? new Date(user.member_until) : null;
+  const active = until && until > new Date();
+  const daysLeft = active ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
+  const untilLabel = until?.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+
+  async function toggleAutorenew(on) {
     setBusy(true);
     setError('');
     try {
@@ -723,46 +728,6 @@ function MembershipCard({ token, user, onUser }) {
     }
     setBusy(false);
   }
-
-  return (
-    <div className="rail-note member">
-      <p className="member__detail">
-        Auto-renew: when your month runs out, 5.00 tokens come out of your balance and a month is
-        added. Turn it off anytime.
-      </p>
-      <div className="member__actions">
-        {user.member_autorenew ? (
-          <button
-            type="button"
-            className="member__cancel"
-            disabled={busy}
-            onClick={() => toggle(false)}
-          >
-            Turn off auto-renew
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="lob__signout member__start"
-            disabled={busy}
-            onClick={() => toggle(true)}
-          >
-            Turn on auto-renew
-          </button>
-        )}
-      </div>
-      {error && <p className="code-form__error">{error}</p>}
-    </div>
-  );
-}
-
-function BalanceCard({ token, user }) {
-  const [historyOpen, setHistoryOpen] = useState(false);
-
-  const until = user.member_until ? new Date(user.member_until) : null;
-  const active = until && until > new Date();
-  const daysLeft = active ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
-  const untilLabel = until?.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 
   return (
     <div className="rail-card">
@@ -781,6 +746,32 @@ function BalanceCard({ token, user }) {
                 ? 'Expired — ask the host for a new month.'
                 : 'Inactive — ask the host to switch it on.'}
           </p>
+          <p className="member__detail">
+            Auto-renew: when your month runs out, 5.00 tokens come out of your balance and a
+            month is added. Turn it off anytime.
+          </p>
+          <div className="member__actions balance-card__autorenew">
+            {user.member_autorenew ? (
+              <button
+                type="button"
+                className="member__cancel"
+                disabled={busy}
+                onClick={() => toggleAutorenew(false)}
+              >
+                Turn off auto-renew
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="member__start"
+                disabled={busy}
+                onClick={() => toggleAutorenew(true)}
+              >
+                Turn on auto-renew
+              </button>
+            )}
+          </div>
+          {error && <p className="code-form__error">{error}</p>}
         </>
       )}
       <p className="balance-card__note">
@@ -883,8 +874,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
         </main>
 
         <aside className="lob__rail">
-          <BalanceCard token={token} user={user} />
-          <MembershipCard token={token} user={user} onUser={onUser} />
+          <BalanceCard token={token} user={user} onUser={onUser} />
           <LeaderboardCard token={token} user={user} />
           <JoinByCode token={token} />
         </aside>
