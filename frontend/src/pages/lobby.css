@@ -470,9 +470,7 @@
   gap: 1rem;
 }
 .balance-card__member {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
   line-height: 1.45;
   color: var(--ink-dim);
   margin: 0 0 0.6rem;
@@ -513,12 +511,6 @@
 }
 
 /* ---------- Membership ---------- */
-.member__detail {
-  font-size: 0.8rem;
-  line-height: 1.45;
-  color: var(--ink-dim);
-  margin: 0 0 0.6rem;
-}
 .member__actions {
   display: flex;
   gap: 0.5rem;

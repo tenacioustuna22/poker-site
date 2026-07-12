@@ -715,7 +715,6 @@ function BalanceCard({ token, user, onUser }) {
   const until = user.member_until ? new Date(user.member_until) : null;
   const active = until && until > new Date();
   const daysLeft = active ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
-  const untilLabel = until?.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 
   async function toggleAutorenew(on) {
     setBusy(true);
@@ -739,17 +738,18 @@ function BalanceCard({ token, user, onUser }) {
       {!user.is_admin && (
         <>
           <p className="rail-card__label">Membership status</p>
-          <p className="balance-card__member">
-            {active
-              ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} left, runs through ${untilLabel}.`
-              : until
+          {active ? (
+            <p className="rail-card__amount">
+              {daysLeft}
+              <span className="rail-card__unit">day{daysLeft === 1 ? '' : 's'} left</span>
+            </p>
+          ) : (
+            <p className="balance-card__member">
+              {until
                 ? 'Expired — ask the host for a new month.'
                 : 'Inactive — ask the host to switch it on.'}
-          </p>
-          <p className="member__detail">
-            Auto-renew: when your month runs out, 5.00 tokens come out of your balance and a
-            month is added. Turn it off anytime.
-          </p>
+            </p>
+          )}
           <div className="member__actions balance-card__autorenew">
             {user.member_autorenew ? (
               <button
