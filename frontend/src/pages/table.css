@@ -413,6 +413,12 @@
   min-height: 4.2rem;
   font-family: var(--font-body);
 }
+.pstats__note {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-dim);
+  margin: -0.5rem 0 1rem;
+}
 .player__tools {
   display: grid;
   grid-template-columns: 1fr 1fr;

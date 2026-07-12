@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { connectSocket, emitWithAck } from '../socket';
 import { fmt } from '../money';
 import { sounds, isMuted, setMuted } from '../sounds';
-import { getNotes, saveNote } from '../api';
+import { getNotes, saveNote, getPlayerStats } from '../api';
 import './table.css';
 
 // Seats sit on an ellipse around the felt, me at the bottom (90°), the rest
@@ -92,7 +92,58 @@ function useNow(active) {
   return now;
 }
 
-function PlayerModal({ seat, note, canKick, chatMuted, busy, error, onSaveNote, onToggleMute, onKick, onClose }) {
+const pct = (n, of) => (of > 0 ? `${Math.round((n / of) * 100)}%` : '—');
+
+function PlayerStats({ token, userId, nickname }) {
+  const [data, setData] = useState(null);
+
+  useEffect(() => {
+    getPlayerStats(token, userId)
+      .then(setData)
+      .catch((err) => setData({ error: err.message }));
+  }, [token, userId]);
+
+  if (!data) return <p className="pstats__note">Looking up their stats…</p>;
+  if (data.error) return <p className="pstats__note">{data.error}</p>;
+  if (data.locked === 'you') {
+    return (
+      <p className="pstats__note">
+        You are currently set to private. Make your stats public from your lobby profile to see
+        other players’.
+      </p>
+    );
+  }
+  if (data.locked === 'them') {
+    return <p className="pstats__note">Private — {nickname} doesn’t share their stats.</p>;
+  }
+
+  const s = data.stats;
+  return (
+    <>
+      <div className="profile__grid">
+        <div className="profile__stat">
+          <span className="profile__value">{pct(s.hands_participated, s.hands_played)}</span>
+          <span className="profile__label" title="Hands where they voluntarily put chips in preflop">VPIP</span>
+        </div>
+        <div className="profile__stat">
+          <span className="profile__value">{pct(s.pfr_n, s.hands_played)}</span>
+          <span className="profile__label" title="Hands they opened with a raise preflop">PFR</span>
+        </div>
+        <div className="profile__stat">
+          <span className="profile__value">{pct(s.cbet_n, s.cbet_opp_n)}</span>
+          <span className="profile__label" title="How often they bet the flop after raising preflop">C-bet</span>
+        </div>
+        <div className="profile__stat">
+          <span className="profile__value">{pct(s.showdown_n, s.saw_flop_n)}</span>
+          <span className="profile__label" title="How often they reached showdown after seeing the flop">WTSD</span>
+        </div>
+      </div>
+      <p className="pstats__note">Over {s.hands_played} hand{s.hands_played === 1 ? '' : 's'} dealt in.</p>
+    </>
+  );
+}
+
+function PlayerModal({ seat, token, note, canKick, chatMuted, busy, error, onSaveNote, onToggleMute, onKick, onClose }) {
   const [draft, setDraft] = useState(note ?? '');
   const [saved, setSaved] = useState(false);
   return (
@@ -100,6 +151,7 @@ function PlayerModal({ seat, note, canKick, chatMuted, busy, error, onSaveNote, 
       <div className="modal__card">
         <p className="rail-card__label">Player</p>
         <h2 className="profile__name">{seat.nickname}</h2>
+        <PlayerStats token={token} userId={seat.userId} nickname={seat.nickname} />
         <label className="field create__field">
           <span className="field__label">Your private note</span>
           <textarea
@@ -1115,6 +1167,7 @@ export default function TablePage({ token, user, onUser }) {
         return (
           <PlayerModal
             seat={seat}
+            token={token}
             note={notes[inspect] ?? ''}
             canKick={st.isHost}
             chatMuted={mutedUsers.has(inspect)}

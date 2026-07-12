@@ -11,6 +11,7 @@ import {
   getHands,
   getTransactions,
   setAutorenew,
+  setStatsPublic,
   setup2fa,
   enable2fa,
   disable2fa,
@@ -451,6 +452,38 @@ function outcomeFor(row, userId) {
   return row.vpip ? 'Folded' : 'Folded preflop';
 }
 
+function HandRow({ row, userId }) {
+  const mine = row.result.showdown?.find((s) => s.playerId === userId);
+  return (
+    <div className="hist__row">
+      <div className="hist__top">
+        <span className="hist__table">{row.table_name}</span>
+        <span className="hist__when">
+          {new Date(row.played_at).toLocaleString('en-US', {
+            month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+          })}
+        </span>
+      </div>
+      <div className="hist__mid">
+        <span className="hist__cards">
+          {mine?.hole ? mine.hole.map((c) => <CardChip key={c} code={c} />) : <span className="hist__mucked">— —</span>}
+          <span className="hist__sep" aria-hidden="true">│</span>
+          {row.board.length > 0
+            ? row.board.map((c) => <CardChip key={c} code={c} />)
+            : <span className="hist__mucked">no flop</span>}
+        </span>
+        <b className={row.chips_delta > 0 ? 'hist__net--up' : row.chips_delta < 0 ? 'hist__net--down' : ''}>
+          {row.chips_delta > 0 ? '+' : ''}{fmt(row.chips_delta)}
+        </b>
+      </div>
+      <div className="hist__bottom">
+        <span>{outcomeFor(row, userId)}</span>
+        <span className="hist__pot">pot {fmt(row.pot)}</span>
+      </div>
+    </div>
+  );
+}
+
 function HandHistoryModal({ token, user, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -474,37 +507,9 @@ function HandHistoryModal({ token, user, onClose }) {
         )}
 
         <div className="hist">
-          {data?.hands.map((row) => {
-            const mine = row.result.showdown?.find((s) => s.playerId === user.id);
-            return (
-              <div className="hist__row" key={row.id}>
-                <div className="hist__top">
-                  <span className="hist__table">{row.table_name}</span>
-                  <span className="hist__when">
-                    {new Date(row.played_at).toLocaleString('en-US', {
-                      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-                <div className="hist__mid">
-                  <span className="hist__cards">
-                    {mine?.hole ? mine.hole.map((c) => <CardChip key={c} code={c} />) : <span className="hist__mucked">— —</span>}
-                    <span className="hist__sep" aria-hidden="true">│</span>
-                    {row.board.length > 0
-                      ? row.board.map((c) => <CardChip key={c} code={c} />)
-                      : <span className="hist__mucked">no flop</span>}
-                  </span>
-                  <b className={row.chips_delta > 0 ? 'hist__net--up' : row.chips_delta < 0 ? 'hist__net--down' : ''}>
-                    {row.chips_delta > 0 ? '+' : ''}{fmt(row.chips_delta)}
-                  </b>
-                </div>
-                <div className="hist__bottom">
-                  <span>{outcomeFor(row, user.id)}</span>
-                  <span className="hist__pot">pot {fmt(row.pot)}</span>
-                </div>
-              </div>
-            );
-          })}
+          {data?.hands.map((row) => (
+            <HandRow key={row.id} row={row} userId={user.id} />
+          ))}
         </div>
 
         <button type="button" className="chip-btn profile__close" onClick={onClose}>
@@ -515,15 +520,65 @@ function HandHistoryModal({ token, user, onClose }) {
   );
 }
 
+function RecentHandsCard({ token, user }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      getHands(token)
+        .then((d) => alive && setData(d))
+        .catch((err) => alive && setError(err.message));
+    load();
+    const id = setInterval(load, 30000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [token]);
+
+  return (
+    <div className="rail-card">
+      <p className="rail-card__label">Recent hands</p>
+      {error && <p className="rail-card__error">{error}</p>}
+      {!data && !error && <p className="profile__wait">Dealing them back out…</p>}
+      {data?.hands.length === 0 && (
+        <p className="profile__wait">No hands yet — take a seat and play one.</p>
+      )}
+      {data?.hands.length > 0 && (
+        <div className="hands-card__scroll">
+          {data.hands.map((row) => (
+            <HandRow key={row.id} row={row} userId={user.id} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProfileModal({ token, user, onUser, onClose, onToken, onSignOut, onHistory }) {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
+  const [visBusy, setVisBusy] = useState(false);
 
   useEffect(() => {
     getStats(token)
       .then(({ stats }) => setStats(stats))
       .catch((err) => setError(err.message));
   }, [token]);
+
+  async function toggleVisibility() {
+    setVisBusy(true);
+    setError('');
+    try {
+      const { stats_public } = await setStatsPublic(token, !user.stats_public);
+      onUser({ ...user, stats_public });
+    } catch (err) {
+      setError(err.message);
+    }
+    setVisBusy(false);
+  }
 
   const net = stats ? stats.net_chips : 0;
 
@@ -574,6 +629,17 @@ function ProfileModal({ token, user, onUser, onClose, onToken, onSignOut, onHist
               <b className={net > 0 ? 'profile__net--up' : net < 0 ? 'profile__net--down' : ''}>
                 {net > 0 ? '+' : ''}{fmt(net)}
               </b>
+            </div>
+
+            <div className="profile__vis">
+              <p className="profile__visNote">
+                {user.stats_public
+                  ? 'Your stats are public — public players can view them at the table, and you can view theirs.'
+                  : 'Your stats are private — no one can view them, and you can’t view other players’.'}
+              </p>
+              <button type="button" className="member__start" disabled={visBusy} onClick={toggleVisibility}>
+                {user.stats_public ? 'Make stats private' : 'Make stats public'}
+              </button>
             </div>
           </>
         )}
@@ -876,6 +942,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
 
         <aside className="lob__rail">
           <BalanceCard token={token} user={user} onUser={onUser} />
+          <RecentHandsCard token={token} user={user} />
           <LeaderboardCard token={token} user={user} />
           <JoinByCode token={token} />
         </aside>
