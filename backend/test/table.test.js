@@ -261,6 +261,34 @@ test('an armed straddle fires whenever that player is under the gun', () => {
   assert.equal(t.hand.straddler, null, 'cara never armed one');
 });
 
+test('an armed straddle never stacks on a missed blind', () => {
+  const t = makeTable();
+  t.sit(0, { userId: 'alice', nickname: 'Alice', chips: 2000 });
+  t.sit(3, { userId: 'bob', nickname: 'Bob', chips: 2000 });
+  t.sit(6, { userId: 'cara', nickname: 'Cara', chips: 2000 });
+  t.setStraddle('bob', true);
+  t.startHand(); // btn 0, sb 3, bb 6
+  playCheckdown(t);
+
+  t.setConnected('bob', false);
+  t.startHand(); // heads-up: btn/sb 6, bb 0
+  playCheckdown(t);
+  t.startHand(); // heads-up: btn/sb 0, bb 6 — the blind walks past bob
+  playCheckdown(t);
+
+  t.setConnected('bob', true); // back in owing a blind, and next hand's UTG
+  assert.equal(t.seats[3].owesBlind, true);
+  assert.equal(t.state('bob').nextStraddleSeat, -1, 'no straddle offer while a blind is owed');
+
+  t.startHand();
+  assert.equal(t.hand.straddler, null, 'the armed straddle did not fire');
+  const bob = t.hand.players.find((p) => p.id === 'bob');
+  assert.equal(bob.contributed, 20, 'only the missed blind was posted');
+  playCheckdown(t);
+  const total = t.seats.filter(Boolean).reduce((s, x) => s + x.chips, 0);
+  assert.equal(total, 6000, 'chips conserved');
+});
+
 test('a mid-hand leave holds the seat, and coming back reclaims it', () => {
   const t = makeTable();
   seatThree(t);

@@ -404,6 +404,16 @@ test('straddle is ignored heads-up and when UTG cannot cover it', () => {
   assert.equal(h.currentActorId(), 'utg', 'without a straddle UTG acts first as usual');
 });
 
+test('straddle is ignored when UTG owes a missed blind', () => {
+  const players = fourPlayers();
+  players[3].deadBlind = true;
+  const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, straddle: true });
+  assert.equal(h.straddler, null);
+  assert.equal(h.currentBet, 20);
+  const utg = h.players.find((p) => p.id === 'utg');
+  assert.equal(utg.contributed, 20, 'only the missed blind was posted');
+});
+
 test('straddle: chips conserved through a straddled all-in showdown', () => {
   const h = new Hand({ players: fourPlayers(), button: 0, smallBlind: 10, bigBlind: 20, straddle: true });
   h.act('btn', { type: 'raise', to: 2000 });

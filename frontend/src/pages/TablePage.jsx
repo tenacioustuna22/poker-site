@@ -17,7 +17,7 @@ const ringSlots = (n, compact) =>
     // seats hug the rail instead of crowding the centered hole cards.
     return compact
       ? [50 + 42 * Math.sign(c) * Math.sqrt(Math.abs(c)), 54.5 + 46.5 * Math.sin(a)]
-      : [50 + 51 * c, 50 + 53.5 * Math.sin(a)];
+      : [50 + 47 * c, 50 + 49 * Math.sin(a)];
   });
 const lerp = (a, b, t) => a + (b - a) * t;
 const toward = ([x, y], t) => [lerp(x, 50, t), lerp(y, 50, t)];
@@ -141,7 +141,7 @@ function PlayerModal({ seat, note, canKick, chatMuted, busy, error, onSaveNote, 
   );
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect, isStraddler, postedBlind, canStraddle, onToggleStraddle }) {
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect, isStraddler, canStraddle, onToggleStraddle }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -184,17 +184,6 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
           )}
         </span>
       )}
-      {isMe && canStraddle && (
-        <button
-          type="button"
-          className={`seat__straddleBtn ${seat.straddleNext ? 'seat__straddleBtn--on' : ''}`}
-          aria-pressed={seat.straddleNext}
-          title="Post a live straddle (2× the big blind) when it's your turn under the gun next hand"
-          onClick={onToggleStraddle}
-        >
-          Straddle
-        </button>
-      )}
       <div
         className={`seat__bubble ${isActor ? 'seat__bubble--actor' : ''} ${!isMe && onInspect ? 'seat__bubble--click' : ''}`}
         onClick={!isMe && onInspect ? onInspect : undefined}
@@ -211,6 +200,17 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
           <span className="seat__stack">{fmt(seat.chips)}</span>
         </span>
         {hasNote && <span className="seat__notedot" title="You have a note on this player" />}
+        {isMe && canStraddle && (
+          <button
+            type="button"
+            className={`seat__straddleBtn ${seat.straddleNext ? 'seat__straddleBtn--on' : ''}`}
+            aria-pressed={seat.straddleNext}
+            title="Post a live straddle (2× the big blind) when it's your turn under the gun next hand"
+            onClick={onToggleStraddle}
+          >
+            Straddle
+          </button>
+        )}
       </div>
       {isActor && timerPct !== null && (
         <span className="seat__timer" aria-hidden="true">
@@ -225,9 +225,6 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
       {handPlayer?.allIn && !folded && <span className="seat__tag seat__tag--allin">All-in</span>}
       {isStraddler && !folded && !handPlayer?.allIn && (
         <span className="seat__tag seat__tag--straddle">Straddle</span>
-      )}
-      {postedBlind && !folded && !handPlayer?.allIn && (
-        <span className="seat__tag seat__tag--straddle">Posted blind</span>
       )}
     </div>
   );
@@ -820,12 +817,6 @@ export default function TablePage({ token, user, onUser }) {
               timerPct={timerPct}
               isStraddler={Boolean(
                 handRunning && hand.street === 'preflop' && seat && hand.straddler === seat.userId
-              )}
-              postedBlind={Boolean(
-                handRunning &&
-                  hand.street === 'preflop' &&
-                  seat &&
-                  handPlayerOf(seat.userId)?.deadBlind
               )}
               hasNote={seat ? Boolean(notes[seat.userId]) : false}
               onInspect={seat ? () => { setInspectError(''); setInspect(seat.userId); } : undefined}

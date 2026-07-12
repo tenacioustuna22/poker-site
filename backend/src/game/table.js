@@ -234,8 +234,13 @@ export class Table {
 
     let straddle = false;
     if (eligible.length >= 3) {
-      const utgSeat = this.seats[eligible[(buttonPos + 3) % eligible.length]];
-      straddle = utgSeat.straddleNext === true && utgSeat.chips >= this.bigBlind * 2;
+      const utgPos = (buttonPos + 3) % eligible.length;
+      const utgSeat = this.seats[eligible[utgPos]];
+      // A player squaring up a missed blind this hand can't also straddle.
+      straddle =
+        utgSeat.straddleNext === true &&
+        !players[utgPos].deadBlind &&
+        utgSeat.chips >= this.bigBlind * 2;
     }
 
     this.hand = new Hand({
@@ -266,7 +271,8 @@ export class Table {
     if (this.button === -1 || eligible.length < 3) return -1;
     const nextButton = this.#nextButton(eligible);
     const pos = eligible.indexOf(nextButton);
-    return eligible[(pos + 3) % eligible.length];
+    const utg = eligible[(pos + 3) % eligible.length];
+    return this.seats[utg].owesBlind ? -1 : utg;
   }
 
   act(userId, action) {

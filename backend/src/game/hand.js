@@ -62,10 +62,16 @@ export class Hand {
     // A live straddle is a third blind of 2×BB from under the gun: action
     // opens on the next player and the straddler keeps the option, exactly
     // like the BB does in an unstraddled pot. Requires a full straddle —
-    // short stacks and heads-up pots play normally.
+    // short stacks, heads-up pots, and players squaring up a missed blind
+    // play normally.
     let lastToAct = bbIdx;
     const utgIdx = (bbIdx + 1) % n;
-    if (straddle && n >= 3 && this.players[utgIdx].stack >= this.bigBlind * 2) {
+    if (
+      straddle &&
+      n >= 3 &&
+      !this.players[utgIdx].deadBlind &&
+      this.players[utgIdx].stack >= this.bigBlind * 2
+    ) {
       this.#postBlind(utgIdx, this.bigBlind * 2, 'straddle');
       this.straddler = this.players[utgIdx].id;
       this.currentBet = this.bigBlind * 2;

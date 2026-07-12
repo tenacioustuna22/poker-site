@@ -499,6 +499,11 @@
 .seat__tag--straddle { color: var(--brass-bright); }
 
 .seat__straddleBtn {
+  position: absolute;
+  left: calc(100% + 0.5rem);
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 0.6rem;
   letter-spacing: 0.1em;
@@ -595,7 +600,7 @@
 .tbl__myCards {
   position: absolute;
   left: 50%;
-  top: 95%;
+  top: 90.5%;
   transform: translate(-50%, -100%);
   display: flex;
   gap: 0.3rem;
@@ -609,7 +614,7 @@
 .tbl__myHand {
   position: absolute;
   left: 50%;
-  top: 103%;
+  top: 98.5%;
   transform: translate(-50%, -50%);
   margin-top: 2.35rem;
   font-family: var(--font-mono);
