@@ -305,18 +305,27 @@ function TwoFactorBlock({ token, user, onUser }) {
   return (
     <div className="twofa">
       {!setup ? (
-        <button
-          className="chip-btn"
-          type="button"
-          disabled={busy}
-          onClick={() => run(async () => setSetup(await setup2fa(token)))}
-        >
-          Set up two-factor sign-in
-        </button>
+        <>
+          <p className="twofa__state">
+            Two-factor sign-in asks for a 6-digit code from an app on your phone every time you
+            log in, on top of your password. Any authenticator app works — Google Authenticator,
+            Authy, Microsoft Authenticator, and 1Password are common choices.
+          </p>
+          <button
+            className="chip-btn"
+            type="button"
+            disabled={busy}
+            onClick={() => run(async () => setSetup(await setup2fa(token)))}
+          >
+            Set up two-factor sign-in
+          </button>
+        </>
       ) : (
         <>
           <p className="twofa__state">
-            Add this key to your authenticator app (manual entry), then confirm with a code:
+            In your authenticator app, add a new account and choose "Enter a setup key" (some
+            apps call this "manual entry"). Name it "No Rake Club" and paste in the key below,
+            then type the 6-digit code the app shows to confirm.
           </p>
           <p className="wallet__address">{setup.secret}</p>
           <div className="profile__secActions">
