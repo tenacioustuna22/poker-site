@@ -23,14 +23,13 @@ async function ensureUser(username) {
   return post('/auth/register', { username, password: 'password1', invite: code });
 }
 
-// Each player gets an isolated context: tabs in one profile share
-// localStorage, so a second signed-in tab would overwrite the first's token.
+// Each player gets an isolated context so their sessions stay independent.
 async function openAs(context, token, name) {
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log(`[${name} pageerror]`, e.message.slice(0, 200)));
   await page.setViewport({ width: 1280, height: 800 });
   await page.goto(APP, { waitUntil: 'domcontentloaded' });
-  await page.evaluate((t) => localStorage.setItem('token', t), token);
+  await page.evaluate((t) => sessionStorage.setItem('token', t), token);
   return page;
 }
 

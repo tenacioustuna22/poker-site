@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { getMe } from './api';
 import Landing from './pages/Landing.jsx';
@@ -7,33 +7,57 @@ import TablePage from './pages/TablePage.jsx';
 import ResetPage from './pages/ResetPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 
+const IDLE_LIMIT_MS = 60 * 60 * 1000;
+
 export default function App() {
-  const [token, setToken] = useState(() => localStorage.getItem('token'));
+  const [token, setToken] = useState(() => sessionStorage.getItem('token'));
   const [user, setUser] = useState(null);
-  const [checking, setChecking] = useState(Boolean(localStorage.getItem('token')));
+  const [checking, setChecking] = useState(Boolean(sessionStorage.getItem('token')));
+
+  const signOut = useCallback(() => {
+    sessionStorage.removeItem('token');
+    setToken(null);
+    setUser(null);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
     getMe(token)
       .then(({ user }) => setUser(user))
       .catch(() => {
-        localStorage.removeItem('token');
+        sessionStorage.removeItem('token');
         setToken(null);
       })
       .finally(() => setChecking(false));
   }, [token]);
 
+  // Sign the player out after an hour with no interaction. A wall-clock
+  // timestamp (not a single timeout) so a slept/backgrounded tab still expires.
+  useEffect(() => {
+    if (!token) return;
+    let lastActive = Date.now();
+    const bump = () => {
+      lastActive = Date.now();
+    };
+    const check = () => {
+      if (Date.now() - lastActive > IDLE_LIMIT_MS) signOut();
+    };
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((e) => window.addEventListener(e, bump, { passive: true }));
+    document.addEventListener('visibilitychange', check);
+    const timer = setInterval(check, 30 * 1000);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, bump));
+      document.removeEventListener('visibilitychange', check);
+      clearInterval(timer);
+    };
+  }, [token, signOut]);
+
   function handleAuthed(newToken, newUser) {
-    localStorage.setItem('token', newToken);
+    sessionStorage.setItem('token', newToken);
     setToken(newToken);
     setUser(newUser);
     setChecking(false);
-  }
-
-  function signOut() {
-    localStorage.removeItem('token');
-    setToken(null);
-    setUser(null);
   }
 
   if (checking) {
@@ -61,7 +85,7 @@ export default function App() {
               onUser={setUser}
               onSignOut={signOut}
               onToken={(t) => {
-                localStorage.setItem('token', t);
+                sessionStorage.setItem('token', t);
                 setToken(t);
               }}
             />
