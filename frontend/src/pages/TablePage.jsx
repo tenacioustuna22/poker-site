@@ -193,7 +193,7 @@ function PlayerModal({ seat, token, note, canKick, chatMuted, busy, error, onSav
   );
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timerPct, hasNote, onInspect, isStraddler, canStraddle, onToggleStraddle }) {
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timeLow, hasNote, onInspect, isStraddler, canStraddle, onToggleStraddle }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -237,7 +237,7 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
         </span>
       )}
       <div
-        className={`seat__bubble ${isActor ? 'seat__bubble--actor' : ''} ${!isMe && onInspect ? 'seat__bubble--click' : ''}`}
+        className={`seat__bubble ${isActor ? 'seat__bubble--actor' : ''} ${isActor && timeLow ? 'seat__bubble--low' : ''} ${!isMe && onInspect ? 'seat__bubble--click' : ''}`}
         onClick={!isMe && onInspect ? onInspect : undefined}
         onKeyDown={!isMe && onInspect ? (e) => e.key === 'Enter' && onInspect() : undefined}
         role={!isMe && onInspect ? 'button' : undefined}
@@ -264,14 +264,6 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
           </button>
         )}
       </div>
-      {isActor && timerPct !== null && (
-        <span className="seat__timer" aria-hidden="true">
-          <i
-            className={timerPct < 0.25 ? 'seat__timer--low' : ''}
-            style={{ width: `${Math.round(timerPct * 100)}%` }}
-          />
-        </span>
-      )}
       {seat.sittingOut && <span className="seat__tag">Sitting out</span>}
       {!seat.connected && !seat.sittingOut && <span className="seat__tag">Away</span>}
       {handPlayer?.allIn && !folded && <span className="seat__tag seat__tag--allin">All-in</span>}
@@ -554,7 +546,6 @@ export default function TablePage({ token, user, onUser }) {
   const acting = handRunning ? st.acting : null;
   const clockNow = useNow(Boolean(acting));
   const remainingMs = acting ? Math.max(0, acting.deadline - clockNow) : 0;
-  const timerPct = acting ? Math.min(1, remainingMs / acting.total) : null;
   const secondsLeft = Math.ceil(remainingMs / 1000);
 
   const nickname = useMemo(() => {
@@ -866,7 +857,7 @@ export default function TablePage({ token, user, onUser }) {
               showdown={showdown}
               canTake={!seated}
               dealOrder={(i - rot + n) % n}
-              timerPct={timerPct}
+              timeLow={Boolean(acting) && secondsLeft <= 5}
               isStraddler={Boolean(
                 handRunning && hand.street === 'preflop' && seat && hand.straddler === seat.userId
               )}

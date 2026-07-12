@@ -518,15 +518,15 @@ function HandHistoryModal({ token, user, onClose }) {
   );
 }
 
-function RecentHandsCard({ token, user }) {
-  const [data, setData] = useState(null);
+function StatsCard({ token }) {
+  const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let alive = true;
     const load = () =>
-      getHands(token)
-        .then((d) => alive && setData(d))
+      getStats(token)
+        .then(({ stats }) => alive && setStats(stats))
         .catch((err) => alive && setError(err.message));
     load();
     const id = setInterval(load, 30000);
@@ -538,17 +538,27 @@ function RecentHandsCard({ token, user }) {
 
   return (
     <div className="rail-card">
-      <p className="rail-card__label">Recent hands</p>
+      <p className="rail-card__label">Your stats</p>
       {error && <p className="rail-card__error">{error}</p>}
-      {!data && !error && <p className="profile__wait">Dealing them back out…</p>}
-      {data?.hands.length === 0 && (
-        <p className="profile__wait">No hands yet — take a seat and play one.</p>
-      )}
-      {data?.hands.length > 0 && (
-        <div className="hands-card__scroll">
-          {data.hands.map((row) => (
-            <HandRow key={row.id} row={row} userId={user.id} />
-          ))}
+      {!stats && !error && <p className="profile__wait">Counting your chips…</p>}
+      {stats && (
+        <div className="profile__grid">
+          <div className="profile__stat">
+            <span className="profile__value">{pct(stats.hands_participated, stats.hands_played)}</span>
+            <span className="profile__label" title="Hands where you voluntarily put chips in preflop">VPIP</span>
+          </div>
+          <div className="profile__stat">
+            <span className="profile__value">{pct(stats.pfr_n, stats.hands_played)}</span>
+            <span className="profile__label" title="Hands you opened with a raise preflop">PFR</span>
+          </div>
+          <div className="profile__stat">
+            <span className="profile__value">{pct(stats.cbet_n, stats.cbet_opp_n)}</span>
+            <span className="profile__label" title="How often you bet the flop after raising preflop">C-bet</span>
+          </div>
+          <div className="profile__stat">
+            <span className="profile__value">{pct(stats.showdown_n, stats.saw_flop_n)}</span>
+            <span className="profile__label" title="How often you reached showdown after seeing the flop">WTSD</span>
+          </div>
         </div>
       )}
     </div>
@@ -941,7 +951,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
 
         <aside className="lob__rail">
           <BalanceCard token={token} user={user} onUser={onUser} />
-          <RecentHandsCard token={token} user={user} />
+          <StatsCard token={token} />
           <LeaderboardCard token={token} user={user} />
           <JoinByCode token={token} />
         </aside>

@@ -356,6 +356,15 @@
   50% { box-shadow: 0 0 0 7px rgba(216, 178, 78, 0), 0 10px 24px -12px rgba(0, 0, 0, 0.8); }
 }
 
+.seat__bubble--low {
+  border-color: var(--clay);
+  animation: actor-pulse-low 0.9s ease-in-out infinite;
+}
+@keyframes actor-pulse-low {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(196, 74, 46, 0.6), 0 10px 24px -12px rgba(0, 0, 0, 0.8); }
+  50% { box-shadow: 0 0 0 8px rgba(196, 74, 46, 0), 0 10px 24px -12px rgba(0, 0, 0, 0.8); }
+}
+
 .seat__avatar {
   width: 3.5rem;
   height: 3.5rem;
@@ -457,24 +466,6 @@
 }
 
 /* Time remaining for the player on the clock */
-.seat__timer {
-  width: 6.4rem;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(12, 16, 24, 0.75);
-  border: 1px solid rgba(146, 158, 178, 0.25);
-  overflow: hidden;
-}
-.seat__timer i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, var(--brass), var(--brass-bright));
-  transition: width 0.2s linear;
-}
-.seat__timer i.seat__timer--low {
-  background: linear-gradient(90deg, #7A3420, var(--clay));
-}
-
 .dock__clock {
   font-family: var(--font-mono);
   font-size: 0.95rem;
@@ -1017,7 +1008,6 @@
   .seat__meta { min-width: 0; }
   .seat__name { max-width: 4.2rem; font-size: 0.66rem; }
   .seat__stack { font-size: 0.7rem; }
-  .seat__timer { width: 4.6rem; }
   .seat__take { font-size: 0.68rem; padding: 0.4rem 0.7rem; }
   .seat--open .seat__openLabel { font-size: 0.54rem; padding: 0.35rem 0.6rem; }
 
@@ -1064,6 +1054,8 @@
 @media (prefers-reduced-motion: reduce) {
   .oval__board-card, .oval__result { animation: none; }
   .seat__cards .pcard, .tbl__myCards .pcard { animation: none; }
-  .seat__bubble--actor { animation: none; }
+  .seat__bubble--actor,
+  .seat__bubble--low { animation: none; }
+  .seat__bubble--low { border-color: var(--clay); }
   .oval__chipfly { display: none; }
 }

@@ -305,18 +305,6 @@
   margin: 0.7rem 0 0;
 }
 
-.hands-card__scroll {
-  max-height: 22rem;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.55rem;
-  padding-right: 0.3rem;
-  scrollbar-width: thin;
-  scrollbar-color: #d9d0bc transparent;
-}
-
 .rail-note {
   border: 1px solid var(--hairline);
   border-radius: 14px;
