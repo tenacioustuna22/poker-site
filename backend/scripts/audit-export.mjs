@@ -194,6 +194,13 @@ try {
   // mangles anything fancier.
   if (econ.reconciles) {
     console.log('BALANCED - every token in circulation traces to a ledger row');
+    if (Number(econ.unknown_rows) > 0) {
+      // The books still add up, so this is a bookkeeping gap rather than missing
+      // money: not worth stopping the club over, but worth saying out loud.
+      console.log(
+        `  note: ${econ.unknown_rows} ledger rows of an unrecognised type, totalling ${n(econ.unknown_total)}`
+      );
+    }
   } else {
     console.log(`MISMATCH - circulation ${n(econ.circulation)} vs supply ${n(econ.external_supply)}`);
     if (!econ.balances_backed) {
@@ -206,6 +213,29 @@ try {
       console.log(
         `  * ${econ.unknown_rows} ledger rows of an unrecognised type, totalling ${n(econ.unknown_total)}`
       );
+    }
+
+    // Detecting this and doing nothing would leave the club dealing on books
+    // that are known to be wrong until a human happened to open a spreadsheet —
+    // which could be days. Every hand played in the meantime piles on top of the
+    // corruption. So the audit throws the same switch a bad hand does, and the
+    // worst the club can be wrong for is one export interval.
+    const reason =
+      `audit found the books do not balance: circulation ${n(econ.circulation)} ` +
+      `vs supply ${n(econ.external_supply)}` +
+      (econ.balances_backed ? '' : '; a wallet moved outside the ledger') +
+      (econ.chips_backed ? '' : '; chips exist that no buy-in paid for');
+
+    const halted = await pool.query(
+      `UPDATE system_state SET halted_at = now(), reason = $1
+        WHERE id AND halted_at IS NULL
+        RETURNING halted_at`,
+      [reason]
+    );
+    if (halted.rows[0]) {
+      console.log('CLUB HALTED - no further play until `npm run repair-balances -- --fix`');
+    } else {
+      console.log('(already halted)');
     }
     process.exitCode = 1;
   }

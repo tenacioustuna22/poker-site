@@ -318,6 +318,21 @@ export default function AdminPage({ token, user }) {
         {error && <p className="error" role="alert">{error}</p>}
         {!data && !error && <p className="lob__empty">Opening the books…</p>}
 
+        {data?.halt && (
+          <section className="admin__halted" role="alert">
+            <p className="admin__haltedTitle">The club is halted — nobody can play</p>
+            <p className="admin__haltedWhy">{data.halt.reason}</p>
+            <p className="admin__haltedWhen">Stopped {when(data.halt.at)}. No money has been lost.</p>
+            <pre className="admin__haltedFix">
+{`nssm stop NoRakeClub
+cd C:\\poker\\backend
+npm run repair-balances            # see what drifted
+npm run repair-balances -- --fix   # rebuild from the ledger, lift the halt
+nssm start NoRakeClub`}
+            </pre>
+          </section>
+        )}
+
         {data && (
           <>
             <div className="admin__supply">

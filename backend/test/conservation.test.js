@@ -101,6 +101,25 @@ test('a halted club deals no further hands', async () => {
   manager.stop();
 });
 
+// The audit runs in its own process and can only write the flag to the database.
+// If the server never re-reads it, the audit is a smoke detector with no bell:
+// it would find the books broken and the club would deal on regardless.
+test('a halt written from outside the process is picked up by the server', async () => {
+  assert.equal(halt.isHalted(), false);
+
+  // Exactly what the audit export does, from a connection the server does not own.
+  await pool.query(
+    `UPDATE system_state SET halted_at = now(), reason = $1 WHERE id AND halted_at IS NULL`,
+    ['audit found the books do not balance']
+  );
+  assert.equal(halt.isHalted(), false, 'the cached flag has not noticed yet');
+
+  await halt.loadHalt(); // what the server's poll does every 15s
+
+  assert.equal(halt.isHalted(), true, 'the server picks up a halt it did not set');
+  assert.match(halt.haltState().reason, /do not balance/);
+});
+
 // The whole point of the repair story: a drifted wallet is fixed by rebuilding
 // it from the ledger, not by rolling the database back and voiding real hands.
 test('a wallet can always be rebuilt from the ledger', async () => {

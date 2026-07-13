@@ -25,6 +25,9 @@ const PORT = process.env.PORT || 4000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 const PROD = process.env.NODE_ENV === 'production';
 
+const HALT_NOTICE =
+  'The club is paused while the host checks the books. Nothing has been lost.';
+
 const manager = new TableManager();
 try {
   await manager.init();
@@ -80,6 +83,24 @@ await loadHalt();
 if (isHalted()) {
   log.fatal({ reason: haltState().reason }, 'starting HALTED — run `npm run repair-balances --fix`');
 }
+
+// The audit runs in its own process, so when it finds the books broken it can
+// only write the flag to the database. Without this poll the server would never
+// look, and would keep dealing on books it had already been told are wrong.
+const HALT_POLL_MS = 15000;
+const haltPoll = setInterval(async () => {
+  const was = isHalted();
+  try {
+    await loadHalt();
+  } catch (err) {
+    return log.error({ err: err.message }, 'halt poll failed');
+  }
+  if (!was && isHalted()) {
+    log.fatal({ reason: haltState().reason }, 'CLUB HALTED by the audit — dealing stopped');
+    io.emit('server:halted', { message: HALT_NOTICE });
+  }
+}, HALT_POLL_MS);
+haltPoll.unref?.();
 
 // Nothing that could move a token runs while the books are in doubt. The site
 // still answers, so players are told why instead of meeting a dead server, and
@@ -162,6 +183,7 @@ async function shutdown(signal) {
   shuttingDown = true;
   log.info({ signal }, 'drain started');
   clearInterval(membershipTimer);
+  clearInterval(haltPoll);
   io.emit('server:draining');
   const clean = await manager.drain();
   manager.stop();
