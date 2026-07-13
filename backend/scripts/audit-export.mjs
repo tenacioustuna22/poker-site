@@ -112,8 +112,11 @@ function overwrite(file, cols, rows) {
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const client = await pool.connect();
 try {
-  // Belt and braces: the export physically cannot write to the live ledger.
-  await client.query('BEGIN READ ONLY');
+  // READ ONLY so the export physically cannot touch the ledger, and REPEATABLE
+  // READ so all three queries see the same instant. Without it each statement
+  // would get its own snapshot, and a buy-in landing between them would leave
+  // players.csv not summing to circulation — a mismatch that was never real.
+  await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const players = await client.query(PLAYERS);
   const economy = await client.query(ECONOMY);
   const ledger = await client.query(LEDGER);
