@@ -1,14 +1,19 @@
 # The audit books
 
-A read-only snapshot of the whole token economy, written to CSV every 30
-minutes and read by an Excel workbook. It exists to answer three questions
-without trusting the app: **who owns what**, **where did every token come
-from**, and **did anything move that shouldn't have**.
+A snapshot of the whole token economy, taken every 30 minutes and read by an
+Excel workbook. It answers three questions without trusting the app: **who owns
+what**, **where did every token come from**, and **did anything move that
+shouldn't have**.
 
-The database is still the source of truth and the nightly `pg_dump` is still
-the real restore. This is the human-readable safety net on top: an append-only
-history you can eyeball, and a balance check that fires the moment the books
-stop adding up.
+It is not only a report. **If the books do not balance, the audit stops the
+club** — see [section 5](#5-what-happens-when-the-money-is-wrong). Detection
+that only wrote the problem down would leave the club dealing on known-bad books
+until somebody opened a spreadsheet, and every hand played in the meantime would
+pile on top of the corruption.
+
+Recovery is a **rebuild, not a rollback**: `npm run repair-balances` recomputes
+wallets from the append-only ledger, so nobody loses the pot they won. Restoring
+a `pg_dump` is the last resort, not the first.
 
 ---
 
@@ -27,6 +32,12 @@ The check sums *everything that isn't a table flow* rather than naming the
 types it knows about. That matters: adding a new transaction type later can't
 silently unbalance the books — an unrecognised one surfaces as `unknown_rows`
 instead of quietly breaking the maths.
+
+An unrecognised type on its own does **not** halt the club. The equation still
+adds up, so it is a bookkeeping gap rather than missing money: it is worth
+saying out loud, but not worth stopping a game over. Add the new type to
+`KNOWN_TYPES` in `audit-export.mjs` and it stops being a mystery. Only a genuine
+imbalance — `reconciles = FALSE` — stops play.
 
 ### The two halves
 
@@ -100,8 +111,15 @@ cd C:\poker\backend
 npm run audit
 ```
 
-Writes to `C:\poker-audit`; set `AUDIT_DIR` to send it elsewhere. It opens a
-`READ ONLY` transaction, so it physically cannot write to the ledger.
+Writes to `C:\poker-audit`; set `AUDIT_DIR` to send it elsewhere. It reads the
+economy inside a `READ ONLY, REPEATABLE READ` transaction: read-only so it cannot
+touch the ledger, and repeatable-read so all of its queries see the same instant —
+otherwise a buy-in landing between them would make the sheets disagree and raise
+a mismatch that was never real.
+
+The one thing it may write is the halt flag, and only when the books do not
+balance. It exits non-zero in that case, so the scheduled task's Last Result
+shows the failure too.
 
 ```powershell
 schtasks /create /tn "PokerAudit" /sc minute /mo 30 `
@@ -177,7 +195,76 @@ If that goes negative, the club owes more than it holds.
 
 ---
 
-## 5. When it says MISMATCH — the runbook
+## 5. What happens when the money is wrong
+
+**Nothing waits for you to notice.** There are two tripwires and they both act
+on their own:
+
+| Trigger | What fires | How long it takes |
+|---|---|---|
+| A hand gives back more or fewer chips than it took | The hand is **voided** and never written; the club **halts** | **Instantly** |
+| The books stop balancing for any other reason | The audit **halts** the club itself | **Within one export (30 min)** |
+
+The first is caught in the engine, at the last gate before a number becomes
+permanent: every hand records what it started with, and nothing can add to or
+take from its players while it runs, so the same total must come back out. If it
+doesn't, the hand is voided to the boundary the database already holds, every
+stack goes back where it started, and no bad number ever reaches the ledger.
+
+The second is this file's job. Finding a mismatch and merely writing it down
+would leave the club dealing on books known to be wrong until somebody happened
+to open a spreadsheet — and every hand played in the meantime piles on top of
+the corruption. So the audit throws the same switch.
+
+The halt lives in the **database**, not in the server's memory, which matters
+twice over: the restart NSSM performs on a crash cannot shrug it off, and the
+audit — a separate process — can raise it at all. The server re-reads the flag
+every 15 seconds, so a halt raised from outside stops the dealing without anyone
+being at the keyboard.
+
+While halted: no hands are dealt, nothing that could move a token is accepted,
+and players are told plainly that the club is paused and nothing has been lost.
+The site stays up, so they see *why* rather than a dead server, and you can still
+reach `/admin` and the books.
+
+### How you find out
+
+- `/admin` shows a red banner with the reason, the time, and the commands
+- `C:\poker-audit\audit.log` says `CLUB HALTED`
+- Players tell you they can't play
+
+### Putting it right
+
+```powershell
+nssm stop NoRakeClub
+cd C:\poker\backend
+npm run repair-balances            # dry run: shows every drifted wallet
+npm run repair-balances -- --fix   # rebuilds them from the ledger, lifts the halt
+nssm start NoRakeClub
+```
+
+**Nobody loses a hand.** A wallet is only ever a cached sum of an append-only
+ledger, so when the two disagree it is the wallet that is wrong — the repair
+recomputes it. It deliberately does **not** write a correcting transaction: that
+would move the ledger to meet the bad balance and quietly bless the error.
+
+It refuses to run while the server is up (rewriting balances under a live hand
+would race whatever it is settling), and it refuses outright if a wallet's ledger
+sums below zero — that account holds tokens the ledger never saw, which is a
+bigger problem than drift and wants a human, not a script.
+
+**Do not mint tokens to make the total look right.** It buries the cause, the
+next snapshot is still wrong, and you lose the record of who was affected.
+
+**A restore is the last resort, not the first.** Rolling the database back voids
+real hands that real people played — someone loses the pot they won. Repair costs
+nobody anything. Restore only when repair refuses, i.e. when the ledger itself is
+not a complete record.
+
+## 6. Working out what actually happened
+
+The club is already stopped and the money is already safe, so this is diagnosis,
+not firefighting. Each sheet answers one question.
 
 Work the sheets in order. Each one answers exactly one question.
 
@@ -234,19 +321,11 @@ MISMATCH - circulation 3610.00 vs supply 3110.00
   * a wallet balance moved without a ledger row
 ```
 
-### Step 5 — Putting it right
+### Then repair
 
-The **last snapshot where `reconciles` was TRUE** holds every player's correct
-`total_tokens`. Two ways back:
-
-- **Surgical** — adjust the affected player back to their last-good total from
-  the admin page. The correction goes through the ledger, so the books
-  re-balance and stay provable.
-- **Full** — restore the nightly `pg_dump` from before the break. This is the
-  real restore path; the CSVs are the human-readable trail on top of it.
-
-**Do not mint tokens to make the total look right.** It buries the cause, the
-next snapshot is still wrong, and you lose the one record of who was affected.
+Once you know what happened, section 5 has the commands. The **last snapshot
+where `reconciles` was TRUE** holds every player's correct `total_tokens`, so
+it is also the number to sanity-check the repair against.
 
 ### One thing that is *not* a fault
 
