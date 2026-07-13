@@ -36,9 +36,12 @@ export async function registerUser(username, password, inviteCode) {
       if (!claim.rows[0]) throw new Error('That invite code is invalid or already used');
       claimedCode = claim.rows[0].code;
     }
+    // Signing up hands back a token, so it is a login — and without stamping the
+    // clocks here a brand-new account reads as never-seen, which sorts it
+    // straight into the inactive pile the moment it is created.
     const { rows } = await client.query(
-      `INSERT INTO users (username, password_hash, is_admin)
-       VALUES ($1, $2, $3)
+      `INSERT INTO users (username, password_hash, is_admin, last_login_at, last_active_at)
+       VALUES ($1, $2, $3, now(), now())
        RETURNING id, username, token_balance, token_version, is_admin`,
       [username, passwordHash, first]
     );

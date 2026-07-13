@@ -62,6 +62,21 @@ test('activity inside the throttle window is not written again', async () => {
   assert.deepEqual((await seen(id)).last_active_at, first, 'the clock did not move');
 });
 
+// Signing up hands back a token, so it counts as being here. Leaving these null
+// would sort a brand-new account straight into the inactive pile.
+test('a brand-new account is not born inactive', async () => {
+  const auth = await import('../src/services/auth.js');
+  const inviter = await createUser(pool, 'inviter', '0.00');
+  await pool.query(`INSERT INTO invite_codes (code, created_by) VALUES ('WELCOME1', $1)`, [inviter]);
+
+  const { user } = await auth.registerUser('newbie', 'password1', 'WELCOME1');
+
+  const s = await seen(user.id);
+  assert.ok(s.last_active_at, 'the activity clock starts at signup');
+  assert.ok(s.last_login_at, 'and so does the login clock');
+  assert.ok(Date.now() - new Date(s.last_active_at) < 5000);
+});
+
 test('a player who has never been seen still touches cleanly', async () => {
   const id = await createUser(pool, 'dax', '10.00');
   await pool.query(`UPDATE users SET last_active_at = NULL WHERE id = $1`, [id]);
