@@ -137,31 +137,43 @@ Try it from your phone (off wifi): register a second account with one of
 your invite codes, flip its membership on from `/admin`, grant it some
 tokens, and play a hand against yourself.
 
-## 6. Nightly backups
+## 6. Hourly backups
 
-The database is the only state that matters. Save this as
-`C:\poker\backup.ps1`:
-
-```powershell
-$dir = 'C:\poker-backups'
-New-Item -ItemType Directory -Force $dir | Out-Null
-$env:PGPASSWORD = 'choose-a-db-password'
-& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" -U poker -d poker `
-  -f "$dir\poker-$(Get-Date -Format yyyy-MM-dd).sql"
-Get-ChildItem $dir -Filter *.sql | Sort-Object Name -Descending |
-  Select-Object -Skip 30 | Remove-Item
-```
-
-Then schedule it daily:
+The database is the only state that matters. The script is in the repo, so it
+arrives with the code — it reads the credentials from `backend\.env` rather
+than carrying the password itself. Schedule it:
 
 ```powershell
-schtasks /create /tn "PokerBackup" /sc daily /st 04:00 `
-  /tr "powershell -NoProfile -ExecutionPolicy Bypass -File C:\poker\backup.ps1"
+schtasks /create /tn "PokerBackup" /sc hourly /mo 1 `
+  /tr "powershell -NoProfile -ExecutionPolicy Bypass -File C:\poker\scripts\backup-task.ps1"
 ```
 
-If the folder syncs to OneDrive/Google Drive, the backups leave the house
-for free. Restoring is `psql -U poker -d poker -f <file>` into an empty
-database.
+It keeps 720 snapshots — 30 days of hourly, roughly 36 MB. `pg_dump` is
+read-only and takes a consistent snapshot, so it runs happily under a live
+game: it never blocks a hand and never catches a half-written transaction.
+
+Two things in there are load-bearing, and both bite if you change them
+casually. The **hour is in the filename**, because without it every run of the
+day overwrites the same file and there is no such thing as an hourly restore
+point. And **retention counts files**, so 720 only means 30 days while the
+schedule stays hourly — reschedule it and that number has to move with it.
+
+If the folder syncs to OneDrive/Google Drive, the backups leave the house for
+free. Restoring is `psql -U poker -d poker -f <file>` into an empty database.
+
+**Test the restore, don't assume it.** An untested backup is not a backup:
+
+```powershell
+psql -U poker -d postgres -c "CREATE DATABASE poker_restore_test"
+psql -U poker -d poker_restore_test -f C:\poker-backups\<newest>.sql
+psql -U poker -d poker_restore_test -c "SELECT count(*) FROM users, sum(token_balance) FROM users"
+psql -U poker -d postgres -c "DROP DATABASE poker_restore_test"
+```
+
+Note that a restore is rarely the right tool. If wallets have drifted from the
+ledger, `npm run repair-balances` rebuilds them and **nobody loses a hand** —
+rolling the database back would void real pots that real people won. See
+[AUDIT.md](AUDIT.md).
 
 ## 6b. The audit books
 
@@ -237,10 +249,11 @@ errand and the URL never changes.
 5. Re-create the two scheduled tasks on the spare PC — the backup
    (step 6) and the audit (step 6b). The scripts themselves arrive with
    `git clone`, and the history in `C:\poker-audit` arrives with the cloud
-   sync, so only the schedules are machine-local. **Delete the audit task on
-   the old machine first** (`schtasks /delete /tn "PokerAudit"`): two boxes
-   appending to the same synced history would interleave snapshots. Keep
-   `C:\poker-audit` at the same path on both machines so the Power Query
-   connections inside `Audit.xlsx` keep resolving.
+   sync, so only the schedules are machine-local. **Delete both tasks on the
+   old machine first** (`schtasks /delete /tn "PokerAudit"` and
+   `/tn "PokerBackup"`): two boxes appending to the same synced history would
+   interleave snapshots, and two dumping the same hour would fight over the
+   same filename. Keep `C:\poker-audit` at the same path on both machines so
+   the Power Query connections inside `Audit.xlsx` keep resolving.
 6. On this machine: `nssm remove NoRakeClub confirm`, `schtasks /delete /tn
    "PokerBackup"`, and re-enable your normal sleep settings.
