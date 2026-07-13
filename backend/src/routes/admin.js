@@ -6,6 +6,8 @@ import {
   supply,
   recentAdjustments,
   setMember,
+  setBanned,
+  seatedTables,
   adjustBalance,
   createInvite,
   listInvites,
@@ -13,6 +15,7 @@ import {
 import { issueResetCode } from '../services/auth.js';
 import { log } from '../log.js';
 
+export default function adminRoutes(manager, io) {
 const router = Router();
 
 router.use(requireAuth, async (req, res, next) => {
@@ -21,6 +24,31 @@ router.use(requireAuth, async (req, res, next) => {
     next();
   } catch (err) {
     res.status(403).json({ error: err.message });
+  }
+});
+
+// Banning has to reach three places at once, or it isn't a ban: the flag stops
+// the next login, bumping token_version kills every JWT they hold, and their
+// live sockets have to be cut — a socket authenticates once at handshake, so an
+// open one would otherwise keep working. Cashing them out first means their
+// chips land back in their (frozen) balance instead of stranding on a felt.
+router.post('/players/:id/ban', async (req, res) => {
+  const playerId = Number(req.params.id);
+  const banned = Boolean(req.body?.banned);
+  try {
+    const result = await setBanned(playerId, banned);
+    if (banned) {
+      for (const tableId of await seatedTables(playerId)) {
+        await manager.leave(tableId, playerId).catch(() => {});
+      }
+      for (const socket of await io.fetchSockets()) {
+        if (socket.data.userId === playerId) socket.disconnect(true);
+      }
+    }
+    log.info({ admin: req.userId, player: playerId, banned }, 'player access changed');
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 
@@ -70,4 +98,5 @@ router.post('/players/:id/reset-code', async (req, res) => {
   }
 });
 
-export default router;
+  return router;
+}

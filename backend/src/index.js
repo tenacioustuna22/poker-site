@@ -68,10 +68,16 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+// The server and socket hub come up before the routes mount: banning a player
+// has to cut their live sockets, so the admin router needs io in hand. Routes
+// still register ahead of the SPA catch-all below, which is what matters.
+const httpServer = createServer(app);
+const io = new Server(httpServer, { cors: { origin: CLIENT_ORIGIN } });
+
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/tables', tablesRouter(manager));
-app.use('/api/admin', adminRoutes);
+app.use('/api/admin', adminRoutes(manager, io));
 app.use('/api/notes', notesRoutes);
 if (!PROD) app.use('/api/dev', devRoutes);
 
@@ -91,9 +97,6 @@ app.use((err, _req, res, _next) => {
   log.error({ err: err.message, path: _req.path }, 'unhandled request error');
   res.status(500).json({ error: 'Internal server error' });
 });
-
-const httpServer = createServer(app);
-const io = new Server(httpServer, { cors: { origin: CLIENT_ORIGIN } });
 
 attachTableSockets(io, manager);
 

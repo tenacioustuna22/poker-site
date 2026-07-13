@@ -38,7 +38,7 @@ router.post('/login', async (req, res) => {
 
   const { rows } = await query(
     `SELECT id, username, password_hash, token_balance, token_version, totp_enabled, totp_secret,
-            is_admin, member_until, stats_public,
+            is_admin, member_until, stats_public, banned_at,
             (is_admin OR (member_until IS NOT NULL AND member_until > now())) AS is_member
      FROM users WHERE username = $1`,
     [username]
@@ -54,6 +54,12 @@ router.post('/login', async (req, res) => {
     if (!verifyTotp(user.totp_secret, code)) {
       return res.status(401).json({ error: 'That code didn’t match — check your authenticator app' });
     }
+  }
+
+  // Checked only once the password (and 2FA) is right, so the message can't be
+  // used to work out which accounts exist or which are banned.
+  if (user.banned_at) {
+    return res.status(403).json({ error: 'Your account is not active — contact the host.' });
   }
 
   // Only a login that actually cleared 2FA counts as one.

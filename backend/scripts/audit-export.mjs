@@ -28,6 +28,8 @@ const PLAYERS = `
          coalesce(t.months_paid, 0)                        AS membership_months_paid,
          coalesce(t.months_comped, 0)                      AS membership_months_comped,
          u.member_until,
+         u.last_active_at,
+         u.banned_at,
          (u.is_admin OR (u.member_until IS NOT NULL AND u.member_until > now())) AS is_member
     FROM users u
     LEFT JOIN (SELECT user_id, sum(chips) AS chips FROM table_seats GROUP BY user_id) s
@@ -169,6 +171,8 @@ try {
       'membership_months_comped',
       'is_member',
       'member_until',
+      'last_active_at',
+      'banned_at',
     ],
     players.rows
   );

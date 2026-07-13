@@ -83,10 +83,19 @@ export function decodeToken(token) {
   return { userId: payload.sub, username: payload.username, tokenVersion: payload.tv ?? 0 };
 }
 
+// Every authenticated path — HTTP and socket handshake alike — comes through
+// here, so a ban checked here holds everywhere, even if some future caller
+// forgets about it.
 export async function assertTokenCurrent({ userId, tokenVersion }) {
-  const { rows } = await query(`SELECT token_version FROM users WHERE id = $1`, [userId]);
+  const { rows } = await query(
+    `SELECT token_version, banned_at FROM users WHERE id = $1`,
+    [userId]
+  );
   if (!rows[0] || rows[0].token_version !== tokenVersion) {
     throw new Error('Session revoked');
+  }
+  if (rows[0].banned_at) {
+    throw new Error('Account is not active');
   }
 }
 

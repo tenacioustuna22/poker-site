@@ -57,6 +57,9 @@ export const adminSetMember = (token, playerId, member) =>
 export const adminAdjust = (token, playerId, amount, note) =>
   request(`/api/admin/players/${playerId}/adjust`, { method: 'POST', body: { amount, note }, token });
 
+export const adminSetBanned = (token, playerId, banned) =>
+  request(`/api/admin/players/${playerId}/ban`, { method: 'POST', body: { banned }, token });
+
 export const adminCreateInvite = (token) =>
   request('/api/admin/invites', { method: 'POST', body: {}, token });
 

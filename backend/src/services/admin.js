@@ -28,7 +28,7 @@ export async function listPlayers() {
   const { rows } = await query(
     `SELECT u.id, u.username, u.token_balance, u.member_until,
             (u.member_until IS NOT NULL AND u.member_until > now()) AS is_member,
-            u.is_admin, u.totp_enabled, u.last_login_at, u.last_active_at,
+            u.is_admin, u.totp_enabled, u.last_login_at, u.last_active_at, u.banned_at,
             u.created_at, u.reset_requested_at, coalesce(sum(ts.chips), 0)::int AS chips_in_play
      FROM users u
      LEFT JOIN table_seats ts ON ts.user_id = u.id
@@ -129,6 +129,31 @@ async function revokeMember(userId) {
   } finally {
     client.release();
   }
+}
+
+// Banning bumps token_version in the same statement, which is what actually
+// ends the session — every live JWT stops verifying at once. The balance is
+// deliberately untouched: a banned player is still owed their tokens, and the
+// host still has to be able to settle up.
+export async function setBanned(userId, banned) {
+  const { rows: target } = await query(`SELECT is_admin FROM users WHERE id = $1`, [userId]);
+  if (!target[0]) throw new Error('No such player');
+  if (target[0].is_admin && banned) throw new Error('The host cannot be banned');
+
+  const { rows } = await query(
+    banned
+      ? `UPDATE users
+         SET banned_at = coalesce(banned_at, now()), token_version = token_version + 1
+         WHERE id = $1 RETURNING id, banned_at`
+      : `UPDATE users SET banned_at = NULL WHERE id = $1 RETURNING id, banned_at`,
+    [userId]
+  );
+  return rows[0];
+}
+
+export async function seatedTables(userId) {
+  const { rows } = await query(`SELECT table_id FROM table_seats WHERE user_id = $1`, [userId]);
+  return rows.map((r) => r.table_id);
 }
 
 // Positive credits, negative debits; a debit can't take the balance below

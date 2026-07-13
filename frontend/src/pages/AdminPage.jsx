@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { getAdminOverview, adminSetMember, adminAdjust, adminCreateInvite, adminResetCode } from '../api';
+import {
+  getAdminOverview,
+  adminSetMember,
+  adminSetBanned,
+  adminAdjust,
+  adminCreateInvite,
+  adminResetCode,
+} from '../api';
 import { fmt } from '../money';
 import './lobby.css';
 import './admin.css';
@@ -119,6 +126,7 @@ export default function AdminPage({ token, user }) {
   const [adjusting, setAdjusting] = useState(null);
   const [freshCode, setFreshCode] = useState('');
   const [freshReset, setFreshReset] = useState(null);
+  const [banning, setBanning] = useState(null);
 
   const load = () =>
     getAdminOverview(token)
@@ -137,6 +145,17 @@ export default function AdminPage({ token, user }) {
       load();
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function setBanned(p, banned) {
+    try {
+      await adminSetBanned(token, p.id, banned);
+      setBanning(null);
+      load();
+    } catch (err) {
+      setError(err.message);
+      setBanning(null);
     }
   }
 
@@ -211,6 +230,11 @@ export default function AdminPage({ token, user }) {
                   <span className="admin__name">
                     <b className="admin__uname">{p.username}</b>
                     {p.is_admin && <i className="admin__tag">host</i>}
+                    {p.banned_at && (
+                      <i className="admin__tag admin__tag--banned" title={`Banned ${when(p.banned_at)}`}>
+                        banned
+                      </i>
+                    )}
                     {p.reset_requested_at && (
                       <i className="admin__tag admin__tag--reset" title={`Asked ${when(p.reset_requested_at)}`}>
                         reset?
@@ -259,12 +283,59 @@ export default function AdminPage({ token, user }) {
                     )}
                   </span>
                   <span className="admin__actions">
-                    <button type="button" className="lob__signout" onClick={() => setAdjusting(p)}>
-                      Adjust
-                    </button>
-                    <button type="button" className="lob__signout" onClick={() => newResetCode(p)}>
-                      Reset
-                    </button>
+                    {banning === p.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="lob__signout admin__ban"
+                          onClick={() => setBanned(p, true)}
+                        >
+                          Confirm ban
+                        </button>
+                        <button
+                          type="button"
+                          className="lob__signout"
+                          onClick={() => setBanning(null)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="lob__signout"
+                          onClick={() => setAdjusting(p)}
+                        >
+                          Adjust
+                        </button>
+                        <button
+                          type="button"
+                          className="lob__signout"
+                          onClick={() => newResetCode(p)}
+                        >
+                          Reset
+                        </button>
+                        {!p.is_admin &&
+                          (p.banned_at ? (
+                            <button
+                              type="button"
+                              className="lob__signout"
+                              onClick={() => setBanned(p, false)}
+                            >
+                              Unban
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="lob__signout admin__ban"
+                              onClick={() => setBanning(p.id)}
+                            >
+                              Ban
+                            </button>
+                          ))}
+                      </>
+                    )}
                   </span>
                 </div>
               ))}
