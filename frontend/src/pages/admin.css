@@ -168,16 +168,13 @@
   font-size: 0.72rem;
   color: var(--brass, #c6a04a);
 }
-.admin__sectionHint,
 .admin__archiveNote {
-  flex: 1;
   font-size: 0.75rem;
   color: var(--ink-dim);
-}
-.admin__archiveNote {
   margin: 0.2rem 0 0.6rem;
 }
 .admin__chev {
+  margin-left: auto;
   font-family: var(--font-mono);
   color: var(--sage);
 }

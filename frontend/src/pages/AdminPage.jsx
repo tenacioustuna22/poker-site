@@ -41,10 +41,10 @@ function bucketOf(p) {
 }
 
 const BUCKETS = [
-  { key: 'needs', label: 'Needs membership', hint: 'Here recently, but cannot take a seat' },
-  { key: 'active', label: 'Active', hint: 'Seen this month, membership current' },
-  { key: 'inactive', label: 'Inactive', hint: `Nothing heard for ${IDLE_DAYS}+ days` },
-  { key: 'banned', label: 'Banned', hint: 'No access — their tokens are still owed' },
+  { key: 'needs', label: 'Needs membership' },
+  { key: 'active', label: 'Active' },
+  { key: 'inactive', label: 'Inactive' },
+  { key: 'banned', label: 'Banned' },
 ];
 
 const TABS = [
@@ -378,7 +378,7 @@ export default function AdminPage({ token, user }) {
 
                 {q && hits.length === 0 && <p className="lob__empty">Nobody matches that.</p>}
 
-                {BUCKETS.map(({ key, label, hint }) => {
+                {BUCKETS.map(({ key, label }) => {
                   const rows = grouped[key];
                   // A search reaches into every bucket, so they all open: a hit
                   // hiding inside a collapsed section is a search that lied.
@@ -394,7 +394,6 @@ export default function AdminPage({ token, user }) {
                       >
                         <span className="admin__sectionTitle">{label}</span>
                         <span className="admin__sectionCount">{rows.length}</span>
-                        <span className="admin__sectionHint">{hint}</span>
                         <span className="admin__chev" aria-hidden="true">{open ? '−' : '+'}</span>
                       </button>
 
