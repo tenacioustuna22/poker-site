@@ -124,9 +124,34 @@ try {
   const ledger = await client.query(LEDGER);
   await client.query('COMMIT');
 
-  mkdirSync(OUT_DIR, { recursive: true });
   const at = new Date().toISOString();
   const econ = economy.rows[0];
+
+  // Stopping the club comes first, before a single byte is written. Excel can
+  // hold a lock on a CSV, a disk can fill, a sync can collide — and any of those
+  // would throw. If the halt lived after the writing, a broken set of books plus
+  // a locked file would mean the club kept dealing, which is the one outcome
+  // this whole file exists to prevent. Reporting can fail; the kill switch may not.
+  if (!econ.reconciles) {
+    const reason =
+      `audit found the books do not balance: circulation ${Number(econ.circulation).toFixed(2)} ` +
+      `vs supply ${Number(econ.external_supply).toFixed(2)}` +
+      (econ.balances_backed ? '' : '; a wallet moved outside the ledger') +
+      (econ.chips_backed ? '' : '; chips exist that no buy-in paid for');
+    const { rows } = await pool.query(
+      `UPDATE system_state SET halted_at = now(), reason = $1
+        WHERE id AND halted_at IS NULL
+        RETURNING halted_at`,
+      [reason]
+    );
+    console.log(
+      rows[0]
+        ? 'CLUB HALTED - no further play until `npm run repair-balances -- --fix`'
+        : '(already halted)'
+    );
+  }
+
+  mkdirSync(OUT_DIR, { recursive: true });
 
   append(
     'balances_history.csv',
@@ -214,29 +239,7 @@ try {
         `  * ${econ.unknown_rows} ledger rows of an unrecognised type, totalling ${n(econ.unknown_total)}`
       );
     }
-
-    // Detecting this and doing nothing would leave the club dealing on books
-    // that are known to be wrong until a human happened to open a spreadsheet —
-    // which could be days. Every hand played in the meantime piles on top of the
-    // corruption. So the audit throws the same switch a bad hand does, and the
-    // worst the club can be wrong for is one export interval.
-    const reason =
-      `audit found the books do not balance: circulation ${n(econ.circulation)} ` +
-      `vs supply ${n(econ.external_supply)}` +
-      (econ.balances_backed ? '' : '; a wallet moved outside the ledger') +
-      (econ.chips_backed ? '' : '; chips exist that no buy-in paid for');
-
-    const halted = await pool.query(
-      `UPDATE system_state SET halted_at = now(), reason = $1
-        WHERE id AND halted_at IS NULL
-        RETURNING halted_at`,
-      [reason]
-    );
-    if (halted.rows[0]) {
-      console.log('CLUB HALTED - no further play until `npm run repair-balances -- --fix`');
-    } else {
-      console.log('(already halted)');
-    }
+    // The club was already stopped, above, before any of this was written.
     process.exitCode = 1;
   }
 } catch (err) {
