@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { Table } from './table.js';
 import { deriveHandStats } from './handStats.js';
 import * as store from '../db/tableStore.js';
+import { halt, isHalted } from '../services/halt.js';
 import { log } from '../log.js';
 
 const DEFAULT_TABLES = [
@@ -469,6 +470,25 @@ export class TableManager {
     }
     if (table.handComplete() && !table.hand.settled) {
       const hand = table.hand;
+
+      // The last gate before a number becomes permanent. A hand that gives back
+      // more or less than it took has minted or burned money, so it never
+      // reaches the ledger: the hand is voided to the boundary the database
+      // already holds, and the club stops dealing until a human has looked.
+      const ended = hand.players.reduce((sum, p) => sum + p.stack, 0);
+      if (hand.startingChips !== undefined && ended !== hand.startingChips) {
+        const reason =
+          `table ${table.id} hand did not conserve chips: ` +
+          `started ${hand.startingChips}, ended ${ended}`;
+        log.fatal({ tableId: table.id, started: hand.startingChips, ended }, 'HAND VOIDED — chips not conserved');
+        hand.voided = true;
+        hand.settled = true;
+        await halt(reason);
+        this.onHandVoided?.(table.id, reason);
+        this.onChange?.(table.id);
+        return;
+      }
+
       const seats = table.seats
         .filter(Boolean)
         .map((s) => ({ userId: s.userId, chips: s.chips }));
@@ -583,11 +603,11 @@ export class TableManager {
       return;
     }
 
-    if (!this.draining && table.canStartHand() && !this.nextHandTimers.has(table.id)) {
+    if (!this.draining && !isHalted() && table.canStartHand() && !this.nextHandTimers.has(table.id)) {
       const timer = setTimeout(() => {
         this.nextHandTimers.delete(table.id);
         this.#run(table.id, async () => {
-          if (this.draining || !table.canStartHand()) return;
+          if (this.draining || isHalted() || !table.canStartHand()) return;
           table.startHand();
           await this.#postProcess(table);
         }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'startHand failed'));

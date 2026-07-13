@@ -252,6 +252,12 @@ export class Table {
       sevenDeuce: this.sevenDeuce,
     });
 
+    // What the hand is holding when it starts. Nothing can add to or take from
+    // these players until it ends — topping up mid-hand is refused and leaving
+    // is deferred to the boundary — so the same total must come back out. If it
+    // doesn't, the engine has minted or burned chips.
+    this.hand.startingChips = players.reduce((sum, p) => sum + p.stack, 0);
+
     this.#afterEngineMoves();
   }
 

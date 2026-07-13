@@ -1,10 +1,17 @@
 import { decodeToken, assertTokenCurrent } from '../services/auth.js';
 import { assertMember } from '../services/admin.js';
 import { touchActivity } from '../services/activity.js';
+import { isHalted } from '../services/halt.js';
 
 const room = (tableId) => `table:${tableId}`;
 
 const CHAT_KEEP = 30;
+
+const VOID_MSG =
+  'That hand was voided — the chips did not add up, so it did not count. ' +
+  'Every stack is back where it started and nothing has been lost.';
+
+const HALT_MSG = 'The club is paused while the host checks the books. Nothing has been lost.';
 
 const RANK_WORDS = {
   A: 'ace', K: 'king', Q: 'queen', J: 'jack', T: 'ten', 9: 'nine', 8: 'eight',
@@ -66,6 +73,19 @@ export function attachTableSockets(io, manager) {
     return watchers;
   }
   manager.onChange = (tableId) => broadcast(tableId).catch((err) => console.error(err));
+
+  // A voided hand is money-safe but it is not invisible: the table is told
+  // plainly that the hand did not count and that nobody lost anything.
+  manager.onHandVoided = (tableId) => {
+    io.to(room(tableId)).emit('table:voided', { tableId, message: VOID_MSG });
+    pushChat(tableId, {
+      system: true,
+      userId: null,
+      username: null,
+      text: VOID_MSG,
+      at: Date.now(),
+    });
+  };
   // The dealer calls every pot in chat: winner, amount, and — at showdown —
   // the hand and the hole cards that made it. Fold wins reveal nothing.
   manager.onHandComplete = (tableId, summary) => {
@@ -119,6 +139,9 @@ export function attachTableSockets(io, manager) {
       socket.on(event, async (payload, cb) => {
         const ack = typeof cb === 'function' ? cb : () => {};
         if (flooded()) return ack({ ok: false, error: 'Slow down' });
+        // Joining still works so a player can see the table and read why it is
+        // stopped; nothing that could move a chip does.
+        if (isHalted() && event !== 'table:join') return ack({ ok: false, error: HALT_MSG });
         try {
           const tableId = Number(payload?.tableId);
           if (!manager.has(tableId)) throw new Error('Table not found');

@@ -18,6 +18,7 @@ import { pool } from './db/pool.js';
 import { TableManager } from './game/tableManager.js';
 import { attachTableSockets } from './sockets/tables.js';
 import { lapsedSeated } from './services/membership.js';
+import { loadHalt, isHalted, haltState } from './services/halt.js';
 import { log } from './log.js';
 
 const PORT = process.env.PORT || 4000;
@@ -73,6 +74,23 @@ app.get('/api/health', async (_req, res) => {
 // still register ahead of the SPA catch-all below, which is what matters.
 const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: CLIENT_ORIGIN } });
+
+// A halt outlives the process, so a restart cannot shrug it off and deal on.
+await loadHalt();
+if (isHalted()) {
+  log.fatal({ reason: haltState().reason }, 'starting HALTED — run `npm run repair-balances --fix`');
+}
+
+// Nothing that could move a token runs while the books are in doubt. The site
+// still answers, so players are told why instead of meeting a dead server, and
+// the host can still reach the admin page and the audit.
+app.use('/api', (req, res, next) => {
+  if (!isHalted() || req.path.startsWith('/admin') || req.path === '/health') return next();
+  if (req.method === 'GET') return next();
+  return res.status(503).json({
+    error: 'The club is paused while the host checks the books. Nothing has been lost.',
+  });
+});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
