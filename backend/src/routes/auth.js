@@ -14,6 +14,7 @@ import {
   disableTotp,
 } from '../services/auth.js';
 import { verifyTotp } from '../services/totp.js';
+import { recordLogin } from '../services/activity.js';
 
 const router = Router();
 
@@ -54,6 +55,9 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'That code didn’t match — check your authenticator app' });
     }
   }
+
+  // Only a login that actually cleared 2FA counts as one.
+  await recordLogin(user.id);
 
   return res.json({
     token: signToken(user),

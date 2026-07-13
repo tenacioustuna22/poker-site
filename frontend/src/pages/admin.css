@@ -48,7 +48,10 @@
 
 .admin__grid {
   display: grid;
-  grid-template-columns: 1fr 6rem 6rem 10rem 8.5rem;
+  /* minmax(…, 1fr) not 1fr: a long username would otherwise widen the name
+     column and knock every row out of line with the header. The floor keeps a
+     name readable rather than letting six columns squeeze it to an ellipsis. */
+  grid-template-columns: minmax(9rem, 1fr) 5.5rem 5rem 5rem 9rem 8.5rem;
   gap: 0.8rem;
   align-items: center;
   padding: 0.5rem 0.25rem;
@@ -65,12 +68,30 @@
 .admin__grid--feed {
   grid-template-columns: 10rem 6rem 1fr auto;
 }
+.admin__seen {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--sage);
+}
+.admin__seen--cold {
+  color: var(--ink-dim);
+}
+.admin__uname {
+  font-weight: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin__name .admin__tag {
+  flex-shrink: 0;
+}
 .admin__name {
   font-weight: 600;
   color: var(--ivory);
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
+  min-width: 0;
 }
 .admin__tag {
   font-style: normal;

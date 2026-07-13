@@ -8,6 +8,20 @@ import './admin.css';
 const when = (iso) =>
   new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+const idleDays = (iso) => (iso ? (Date.now() - new Date(iso)) / 86400000 : Infinity);
+
+// How long since the site last heard from them, at the coarsest useful grain:
+// the question this answers is "is this account still alive", not "when exactly".
+function lastSeen(iso) {
+  if (!iso) return 'never';
+  const days = idleDays(iso);
+  if (days < 1 / 24) return 'now';
+  if (days < 1) return `${Math.floor(days * 24)}h ago`;
+  if (days < 30) return `${Math.floor(days)}d ago`;
+  const months = Math.floor(days / 30);
+  return `${months}mo ago`;
+}
+
 // Membership is a term now, not a switch — the cell reads as time left.
 function memberStatus(p) {
   if (!p.member_until) return { cls: '', label: 'not a member' };
@@ -189,12 +203,13 @@ export default function AdminPage({ token, user }) {
                 </p>
               )}
               <div className="admin__grid admin__grid--head" aria-hidden="true">
-                <span>Player</span><span>Balance</span><span>At tables</span><span>Member</span><span></span>
+                <span>Player</span><span>Balance</span><span>At tables</span><span>Last seen</span>
+                <span>Member</span><span></span>
               </div>
               {data.players.map((p) => (
                 <div className="admin__grid" key={p.id}>
                   <span className="admin__name">
-                    {p.username}
+                    <b className="admin__uname">{p.username}</b>
                     {p.is_admin && <i className="admin__tag">host</i>}
                     {p.reset_requested_at && (
                       <i className="admin__tag admin__tag--reset" title={`Asked ${when(p.reset_requested_at)}`}>
@@ -204,6 +219,16 @@ export default function AdminPage({ token, user }) {
                   </span>
                   <span className="admin__num">{Number(p.token_balance).toFixed(2)}</span>
                   <span className="admin__num">{Number(p.chips_in_play) > 0 ? fmt(p.chips_in_play) : '—'}</span>
+                  <span
+                    className={`admin__seen ${idleDays(p.last_active_at) >= 30 ? 'admin__seen--cold' : ''}`}
+                    title={
+                      p.last_login_at
+                        ? `Last signed in ${when(p.last_login_at)}`
+                        : 'Has never signed in'
+                    }
+                  >
+                    {lastSeen(p.last_active_at)}
+                  </span>
                   <span className="admin__memberCell">
                     {p.is_admin ? (
                       <span className="admin__memberState">always</span>

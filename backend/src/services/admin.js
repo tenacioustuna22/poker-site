@@ -28,7 +28,7 @@ export async function listPlayers() {
   const { rows } = await query(
     `SELECT u.id, u.username, u.token_balance, u.member_until,
             (u.member_until IS NOT NULL AND u.member_until > now()) AS is_member,
-            u.is_admin, u.totp_enabled,
+            u.is_admin, u.totp_enabled, u.last_login_at, u.last_active_at,
             u.created_at, u.reset_requested_at, coalesce(sum(ts.chips), 0)::int AS chips_in_play
      FROM users u
      LEFT JOIN table_seats ts ON ts.user_id = u.id

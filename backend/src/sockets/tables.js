@@ -1,5 +1,6 @@
 import { decodeToken, assertTokenCurrent } from '../services/auth.js';
 import { assertMember } from '../services/admin.js';
+import { touchActivity } from '../services/activity.js';
 
 const room = (tableId) => `table:${tableId}`;
 
@@ -97,6 +98,11 @@ export function attachTableSockets(io, manager) {
 
   io.on('connection', (socket) => {
     const { userId, username } = socket.data;
+
+    // A player deep in a session talks over the socket, not HTTP, so without
+    // this a three-hour game would look like three hours of idleness.
+    touchActivity(userId);
+    socket.onAny(() => touchActivity(userId));
 
     // Flood guard: no legitimate client emits anywhere near this rate.
     const bucket = { count: 0, since: Date.now() };
