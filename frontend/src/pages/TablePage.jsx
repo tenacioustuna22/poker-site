@@ -4,6 +4,7 @@ import { connectSocket, emitWithAck } from '../socket';
 import { fmt } from '../money';
 import { sounds, isMuted, setMuted } from '../sounds';
 import { getNotes, saveNote, getPlayerStats } from '../api';
+import { presetsFor, clampRaise } from '../betSizing';
 import './table.css';
 
 // Seats sit on an ellipse around the felt, me at the bottom (90°), the rest
@@ -341,6 +342,7 @@ export default function TablePage({ token, user, onUser }) {
   const [busy, setBusy] = useState(false);
   const [raiseTo, setRaiseTo] = useState(0);
   const [raiseDraft, setRaiseDraft] = useState('');
+  const [sizing, setSizing] = useState(false);
   const [preselect, setPreselect] = useState(null);
   const armedCall = useRef(0);
   const [muted, setMutedState] = useState(isMuted());
@@ -516,6 +518,8 @@ export default function TablePage({ token, user, onUser }) {
 
   const minRaise = legal?.raise ? legal.raise.minTo : 0;
   useEffect(() => {
+    // The sizing panel never outlives the decision it was opened for.
+    setSizing(false);
     if (myTurn && legal?.raise) {
       setRaiseTo(legal.raise.minTo);
       setRaiseDraft(String(legal.raise.minTo / 100));
@@ -628,6 +632,34 @@ export default function TablePage({ token, user, onUser }) {
   const myToCall = handRunning && me
     ? Math.max(0, Math.min(hand.currentBet - me.streetContributed, me.stack))
     : 0;
+
+  // Everything the preset buttons need to price a raise. The pot already counts
+  // the chips bet on this street, which is what makes the pot-sized raise work
+  // out to "call, then raise by what's then in the middle".
+  const raiseState = legal?.raise
+    ? {
+        pot: hand.pot,
+        currentBet: hand.currentBet,
+        toCall: myToCall,
+        minTo: legal.raise.minTo,
+        maxTo: legal.raise.maxTo,
+      }
+    : null;
+  const presets = raiseState ? presetsFor(raiseState) : [];
+  const raiseAmount = raiseState ? clampRaise(raiseTo, raiseState) : 0;
+
+  function setAmount(to) {
+    const next = clampRaise(to, raiseState);
+    setRaiseTo(next);
+    setRaiseDraft(String(next / 100));
+  }
+
+  // Sizing always opens at the cheapest legal raise — slider hard left — so the
+  // amount never carries over from the last decision.
+  function openSizing() {
+    setAmount(legal.raise.minTo);
+    setSizing(true);
+  }
 
   function togglePreselect(kind) {
     if (preselect === kind) return setPreselect(null);
@@ -1005,7 +1037,7 @@ export default function TablePage({ token, user, onUser }) {
         {seated && hand?.phase === 'acting' && !myTurn && !sitOut && (!me || me.folded || me.allIn) && (
           <p className="tbl__hint">{me && !me.folded ? `Waiting on ${actorName}…` : 'Hand in progress.'}</p>
         )}
-        {myTurn && (
+        {myTurn && !sizing && (
           <div className="dock__actions">
             {acting && (
               <span
@@ -1045,59 +1077,93 @@ export default function TablePage({ token, user, onUser }) {
               </button>
             )}
             {legal.raise && (
-              <div className="dock__raise">
-                <div className="dock__slider-row">
-                  <input
-                    className="dock__amount"
-                    inputMode="decimal"
-                    onFocus={(e) => e.target.select()}
-                    value={raiseDraft}
-                    onChange={(e) => {
-                      setRaiseDraft(e.target.value);
-                      const cents = Math.round(Number(e.target.value) * 100);
-                      if (Number.isFinite(cents) && cents > 0) setRaiseTo(cents);
-                    }}
-                    aria-label="Raise amount in tokens"
-                  />
-                  <input
-                    className="dock__slider"
-                    type="range"
-                    min={legal.raise.minTo}
-                    max={legal.raise.maxTo}
-                    step={st.smallBlind}
-                    value={Math.min(raiseTo, legal.raise.maxTo)}
-                    onChange={(e) => {
-                      setRaiseTo(Number(e.target.value));
-                      setRaiseDraft(String(Number(e.target.value) / 100));
-                    }}
-                    aria-label="Raise amount"
-                  />
-                  <button
-                    type="button"
-                    className="dock__allin"
-                    onClick={() => {
-                      setRaiseTo(legal.raise.maxTo);
-                      setRaiseDraft(String(legal.raise.maxTo / 100));
-                    }}
-                  >
-                    All-in
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  className="act act--brass"
-                  disabled={busy}
-                  onClick={() =>
-                    act({
-                      type: 'raise',
-                      to: Math.max(legal.raise.minTo, Math.min(raiseTo, legal.raise.maxTo)),
-                    })
-                  }
-                >
-                  Raise to {fmt(Math.max(legal.raise.minTo, Math.min(raiseTo, legal.raise.maxTo)))}
-                </button>
-              </div>
+              <button type="button" className="act act--brass" disabled={busy} onClick={openSizing}>
+                {legal.call ? 'Raise' : 'Bet'}
+              </button>
             )}
+          </div>
+        )}
+
+        {myTurn && sizing && legal.raise && (
+          <div className="sizer" role="group" aria-label="Choose your bet size">
+            <div className="sizer__presets">
+              {presets.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  className={`sizer__preset ${raiseTo === p.to ? 'sizer__preset--on' : ''}`}
+                  aria-pressed={raiseTo === p.to}
+                  onClick={() => setAmount(p.to)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="sizer__slide">
+              <button
+                type="button"
+                className="sizer__step"
+                aria-label="Less"
+                disabled={raiseAmount <= legal.raise.minTo}
+                onClick={() => setAmount(raiseAmount - st.bigBlind)}
+              >
+                −
+              </button>
+              <input
+                className="dock__slider"
+                type="range"
+                min={legal.raise.minTo}
+                max={legal.raise.maxTo}
+                step={st.smallBlind}
+                value={raiseAmount}
+                onChange={(e) => setAmount(Number(e.target.value))}
+                aria-label="Bet size"
+              />
+              <button
+                type="button"
+                className="sizer__step"
+                aria-label="More"
+                disabled={raiseAmount >= legal.raise.maxTo}
+                onClick={() => setAmount(raiseAmount + st.bigBlind)}
+              >
+                +
+              </button>
+              <input
+                className="sizer__amount"
+                inputMode="decimal"
+                onFocus={(e) => e.target.select()}
+                value={raiseDraft}
+                onChange={(e) => {
+                  setRaiseDraft(e.target.value);
+                  const cents = Math.round(Number(e.target.value) * 100);
+                  if (Number.isFinite(cents) && cents > 0) setRaiseTo(cents);
+                }}
+                aria-label="Bet size in tokens"
+              />
+            </div>
+
+            <div className="sizer__confirm">
+              {acting && (
+                <span
+                  className={`dock__clock ${secondsLeft <= 5 || acting.timeBank ? 'dock__clock--low' : ''}`}
+                  aria-label={`${secondsLeft} seconds to act`}
+                >
+                  {acting.timeBank ? `+${secondsLeft}s` : `${secondsLeft}s`}
+                </span>
+              )}
+              <button type="button" className="act act--ghost" onClick={() => setSizing(false)}>
+                ‹ Back
+              </button>
+              <button
+                type="button"
+                className="act act--brass"
+                disabled={busy}
+                onClick={() => act({ type: 'raise', to: raiseAmount })}
+              >
+                {legal.call ? 'Raise to' : 'Bet'} {fmt(raiseAmount)}
+              </button>
+            </div>
           </div>
         )}
       </footer>

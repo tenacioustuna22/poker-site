@@ -792,6 +792,108 @@
 }
 .dock__time:disabled:hover { background: transparent; }
 
+/* ---------- Bet sizing panel ---------- */
+/* Raise opens this in place of the action row: presets, a slider you can nudge
+   a blind at a time, and the amount you are about to put in — confirmed on its
+   own button, so no size is ever committed by the click that chose it. */
+.sizer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+  width: min(100%, 580px);
+  padding: 0.75rem 0.9rem 0.8rem;
+  border-radius: 16px;
+  background: rgba(12, 16, 24, 0.94);
+  border: 1px solid rgba(216, 178, 78, 0.3);
+  box-shadow: 0 26px 60px -24px rgba(0, 0, 0, 0.9);
+  animation: deal-in 0.16s ease both;
+}
+
+.sizer__presets {
+  display: flex;
+  gap: 0.4rem;
+}
+.sizer__preset {
+  flex: 1 1 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: var(--ivory);
+  background: rgba(29, 44, 66, 0.55);
+  border: 1px solid rgba(146, 158, 178, 0.28);
+  border-radius: 10px;
+  padding: 0.6rem 0.3rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s, background 0.16s, color 0.16s;
+}
+.sizer__preset:hover { border-color: rgba(216, 178, 78, 0.55); }
+.sizer__preset:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+.sizer__preset--on {
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+  border-color: transparent;
+}
+
+.sizer__slide {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.sizer__step {
+  flex: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: var(--ivory);
+  background: rgba(29, 44, 66, 0.55);
+  border: 1px solid rgba(146, 158, 178, 0.28);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.sizer__step:hover:not(:disabled) { border-color: rgba(216, 178, 78, 0.55); }
+.sizer__step:disabled { opacity: 0.35; cursor: default; }
+.sizer__step:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+.sizer__slide .dock__slider { flex: 1; min-width: 0; }
+
+.sizer__amount {
+  flex: none;
+  width: 5.4rem;
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--brass-bright);
+  background: rgba(29, 44, 66, 0.35);
+  border: 1px solid rgba(146, 158, 178, 0.25);
+  border-radius: 10px;
+  padding: 0.55rem 0.4rem;
+}
+.sizer__amount:focus-visible {
+  outline: none;
+  border-color: var(--brass);
+  box-shadow: 0 0 0 3px rgba(184, 145, 47, 0.18);
+}
+
+.sizer__confirm {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sizer__confirm .act { padding: 0.85rem 1.1rem; }
+.sizer__confirm .dock__clock { padding: 0.7rem 0.5rem; min-width: 2.9rem; }
+.sizer__confirm .act--ghost {
+  color: var(--sage);
+  border-color: rgba(146, 158, 178, 0.35);
+  background: transparent;
+}
+.sizer__confirm .act--ghost:hover { color: var(--ivory); border-color: rgba(216, 178, 78, 0.5); }
+
 /* ---------- Toast & modal ---------- */
 .tbl__toast {
   position: fixed;
@@ -991,9 +1093,10 @@
   .tbl__back { padding: 0.3rem 0.4rem; }
   .tbl__mini { font-size: 0.72rem; padding: 0.34rem 0.65rem; }
 
-  /* The dock floats over the felt, so the felt must end above the dock's
-     tallest state or the hero's seat and cards drown under the buttons. */
-  .tbl__felt-area { padding: 10px 12px 176px; }
+  /* The dock floats over the felt, so the felt must end above it. Sizing a bet
+     opens a panel taller than this, but that is a moment you spend looking at
+     the panel — the resting dock is a single row of buttons. */
+  .tbl__felt-area { padding: 10px 12px 104px; }
   .oval {
     width: 100%;
     height: 100%;
@@ -1031,6 +1134,12 @@
   .dock__actions .act { flex: 1 1 auto; padding: 0.85rem 0.5rem; font-size: 0.95rem; }
   .dock__clock { flex: none; padding: 0.55rem 0.4rem; min-width: 2.6rem; font-size: 0.85rem; }
   .dock__raise { flex: 1 1 100%; min-width: 0; }
+
+  .sizer { width: 100%; padding: 0.65rem 0.7rem 0.7rem; gap: 0.45rem; }
+  .sizer__preset { font-size: 0.66rem; letter-spacing: 0.04em; padding: 0.65rem 0.2rem; }
+  .sizer__step { width: 2.8rem; height: 2.8rem; }
+  .sizer__amount { width: 4.6rem; font-size: 0.95rem; }
+  .sizer__confirm .act { padding: 0.9rem 0.6rem; }
 
   .preselect { width: 100%; gap: 0.45rem; }
   .preselect .tbl__hint { flex-basis: 100%; text-align: center; margin: 0 0 0.1rem; }
