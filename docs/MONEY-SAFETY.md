@@ -140,6 +140,9 @@ Three rules burned in:
 
 ## How you find out
 
+- **Your phone**, if an uptime monitor watches `/api/health` — the endpoint
+  answers "can players play right now?", so a halt, a dead machine, a dead
+  tunnel, and a dead database all trip the same alert.
 - **Red banner** on `/admin`: halted, with the reason and these commands.
 - **Amber banner** on `/admin`: the audit has gone quiet, play continues.
 - `C:\poker-audit\audit.log`: one plain line per run — `BALANCED` or why not.

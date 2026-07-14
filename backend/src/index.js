@@ -71,7 +71,14 @@ app.use(
   rateLimit({ windowMs: 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false })
 );
 
+// Health answers "can players play right now?", not "is the process alive?" —
+// a halted club is down as far as players are concerned, so an uptime monitor
+// pinging this one URL reaches the host's phone for every failure that matters:
+// machine dead, process dead, tunnel dead, database dead, or books broken.
 app.get('/api/health', async (_req, res) => {
+  if (isHalted()) {
+    return res.status(503).json({ status: 'halted', reason: haltState().reason });
+  }
   try {
     await pool.query('SELECT 1');
     res.json({ status: 'ok', db: 'connected' });

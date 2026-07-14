@@ -202,7 +202,11 @@ nssm restart NoRakeClub        # drains gracefully, then comes back up
 
 ## Quick health checks
 
-- `https://poker.yourdomain.com/api/health` → `{"status":"ok","db":"connected"}`
+- `https://poker.yourdomain.com/api/health` → `{"status":"ok","db":"connected"}`.
+  It answers "can players play right now?": a halted club or an unreachable
+  database reads 503, so point a free uptime monitor (e.g. UptimeRobot) at this
+  URL and your phone hears about every failure that matters — machine, process,
+  tunnel, database, or books.
 - `nssm status NoRakeClub` → `SERVICE_RUNNING`
 - Logs: `nssm set NoRakeClub AppStdout C:\poker\logs\out.log` (once) routes
   the JSON logs to a file you can read with `Get-Content -Tail 50 -Wait`.
