@@ -38,3 +38,4 @@ screenshots/*.jpeg
 # Keep the reference folder
 !screenshots/reference/
 !screenshots/reference/**
+.tokensave/
