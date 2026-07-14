@@ -30,7 +30,9 @@ function CreateGameModal({ token, user, onClose }) {
   // same game as the house Medium table rather than a second opinion about it.
   const [stakes, setStakes] = useState(null);
   const [smallBlind, setSmallBlind] = useState(null);
+  const [bigBlind, setBigBlind] = useState(null);
   const [sbDraft, setSbDraft] = useState('');
+  const [bbDraft, setBbDraft] = useState('');
   const [minBuy, setMinBuy] = useState('');
   const [maxBuy, setMaxBuy] = useState('');
   const [custom, setCustom] = useState(false);
@@ -46,34 +48,35 @@ function CreateGameModal({ token, user, onClose }) {
         setStakes(s);
         const pick = s.tiers.find((t) => t.tier === 'Small') ?? s.tiers[0];
         setSmallBlind(pick.smallBlind);
+        setBigBlind(pick.bigBlind);
         setSbDraft(String(pick.smallBlind / 100));
+        setBbDraft(String(pick.bigBlind / 100));
         setMinBuy(String(pick.minBuyIn / 100));
         setMaxBuy(String(pick.maxBuyIn / 100));
       })
       .catch((err) => setError(err.message));
   }, [token]);
 
-  const tier = stakes?.tiers.find((t) => t.smallBlind === smallBlind) ?? null;
-  const bb = (smallBlind ?? 0) * 2;
+  const tier =
+    stakes?.tiers.find((t) => t.smallBlind === smallBlind && t.bigBlind === bigBlind) ?? null;
   const ready = stakes !== null && smallBlind !== null;
 
   function pickTier(t) {
     setSmallBlind(t.smallBlind);
+    setBigBlind(t.bigBlind);
     setSbDraft(String(t.smallBlind / 100));
+    setBbDraft(String(t.bigBlind / 100));
     setMinBuy(String(t.minBuyIn / 100));
     setMaxBuy(String(t.maxBuyIn / 100));
     setCustom(false);
   }
 
-  // Moving the blinds moves what a stack is worth, so the buy-ins follow them to
-  // a sane depth rather than staying at numbers that meant something else.
-  function setBlinds(text) {
-    setSbDraft(text);
+  // The blinds and the buy-ins are each the creator's own call — changing one
+  // deliberately never rewrites the other.
+  function blindInput(text, setDraft, setCents) {
+    setDraft(text);
     const cents = Math.round(Number(text) * 100);
-    if (!Number.isFinite(cents) || cents <= 0) return;
-    setSmallBlind(cents);
-    setMinBuy(String((cents * 2 * 50) / 100));
-    setMaxBuy(String((cents * 2 * 200) / 100));
+    if (Number.isFinite(cents) && cents > 0) setCents(cents);
   }
 
   async function submit(e) {
@@ -84,6 +87,7 @@ function CreateGameModal({ token, user, onClose }) {
       const { table } = await createTable(token, {
         name,
         smallBlind,
+        bigBlind,
         isPrivate,
         sevenDeuce,
         minBuyIn: Math.round(Number(minBuy) * 100),
@@ -132,24 +136,31 @@ function CreateGameModal({ token, user, onClose }) {
             {custom ? (
               <>
                 <div className="create__custom">
-                  <label className="create__customField">
-                    <span className="create__customLabel">Blinds</span>
+                  <div className="create__customField">
+                    <span className="create__customLabel">Blinds (small / big)</span>
                     <div className="create__blinds">
                       <input
                         className="field__input"
                         inputMode="decimal"
                         value={sbDraft}
-                        onChange={(e) => setBlinds(e.target.value)}
+                        onChange={(e) => blindInput(e.target.value, setSbDraft, setSmallBlind)}
                         aria-label="Small blind"
                         required
                       />
                       <span className="create__buyins-sep">/</span>
-                      <span className="create__bb" aria-label="Big blind">{fmt(bb)}</span>
+                      <input
+                        className="field__input"
+                        inputMode="decimal"
+                        value={bbDraft}
+                        onChange={(e) => blindInput(e.target.value, setBbDraft, setBigBlind)}
+                        aria-label="Big blind"
+                        required
+                      />
                     </div>
-                  </label>
+                  </div>
 
-                  <label className="create__customField">
-                    <span className="create__customLabel">Buy-in</span>
+                  <div className="create__customField">
+                    <span className="create__customLabel">Buy-in (min – max)</span>
                     <div className="create__buyins">
                       <input
                         className="field__input"
@@ -169,13 +180,11 @@ function CreateGameModal({ token, user, onClose }) {
                         required
                       />
                     </div>
-                  </label>
+                  </div>
                 </div>
                 <p className="create__hint">
-                  Blinds up to {fmt(stakes.blinds.maxSb)} / {fmt(stakes.blinds.maxSb * 2)}. Buy-ins from{' '}
-                  {fmt(bb * stakes.buyIn.minBb)} to {fmt(bb * stakes.buyIn.maxBb)} tokens (
-                  {stakes.buyIn.minBb}–{stakes.buyIn.maxBb} big blinds), and they follow the blinds when
-                  you change them.
+                  Any blinds up to a {fmt(stakes.blinds.maxBb)} big blind, small at or below big. Buy-ins
+                  are yours too — anything from one big blind to {fmt(stakes.buyIn.cap)} tokens.
                 </p>
               </>
             ) : (

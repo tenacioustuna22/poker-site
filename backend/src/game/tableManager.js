@@ -18,19 +18,17 @@ export const STAKE_TIERS = [
 
 const DEFAULT_TABLES = STAKE_TIERS;
 
-// How far a creator may stray from a tier's buy-ins, in big blinds. Short
-// enough to play, deep enough to matter, and capped so nobody can quietly open
-// a table where one buy-in is a few hundred real dollars.
-export const BUY_IN_MIN_BB = 20;
-export const BUY_IN_MAX_BB = 300;
+// The one hard money line, in chip cents: no table, whatever its blinds, takes
+// more than this for a single buy-in. It is an absolute number on purpose — the
+// old cap was measured in big blinds, which meant anyone free to raise the
+// blinds was quietly free to raise the ceiling on real dollars too.
+export const BUY_IN_CAP = 30000;
 
-// Blinds a creator may set by hand, as the small blind in chip cents. The
-// ceiling is the largest tier on purpose: buy-ins are capped in big blinds, so
-// letting the blinds climb would quietly lift the cap on real money with them —
-// at 5.00/10.00 a 300bb table would take three thousand dollars to sit down at.
-// Raise this and the worst-case buy-in rises with it.
-export const SMALL_BLIND_MIN = 1;
-export const SMALL_BLIND_MAX = 50;
+// Blinds are otherwise the creator's to shape: any whole-cent small blind, any
+// big blind at or above it, up to this ceiling. Nothing in the engine assumes
+// big = 2 x small; the blinds are posted independently and the raise math works
+// from the current bet.
+export const BIG_BLIND_MAX = 200;
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const inviteCode = () =>
@@ -192,37 +190,32 @@ export class TableManager {
     return table;
   }
 
-  async createTable({ name, smallBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn, maxSeats, createdBy }) {
+  async createTable({ name, smallBlind, bigBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn, maxSeats, createdBy }) {
     const trimmed = (name ?? '').trim();
     if (trimmed.length < 3 || trimmed.length > 40) {
       throw new Error('Game name must be 3-40 characters');
     }
     const sb = Number(smallBlind);
-    if (!Number.isInteger(sb) || sb < SMALL_BLIND_MIN || sb > SMALL_BLIND_MAX) {
+    const bb = bigBlind == null ? sb * 2 : Number(bigBlind);
+    if (!Number.isInteger(sb) || !Number.isInteger(bb) || sb < 1 || bb < sb || bb > BIG_BLIND_MAX) {
       throw new Error(
-        `Blinds must be between ${SMALL_BLIND_MIN / 100}/${(SMALL_BLIND_MIN * 2) / 100} and ` +
-          `${SMALL_BLIND_MAX / 100}/${(SMALL_BLIND_MAX * 2) / 100}`
+        `Blinds must be whole cents, small at or below big, big blind at most ${BIG_BLIND_MAX / 100} tokens`
       );
     }
-    const bigBlind = sb * 2;
 
-    // Land on a tier's blinds and say nothing else, and you get that tier: the
+    // Land exactly on a tier and say nothing else, and you get that tier: the
     // same buy-ins as the house table of that name. Anywhere else, a sane
-    // default. Either way the buy-ins are held inside the band above.
-    const preset = STAKE_TIERS.find((t) => t.smallBlind === sb);
-    const floor = bigBlind * BUY_IN_MIN_BB;
-    const ceiling = bigBlind * BUY_IN_MAX_BB;
-    const min = minBuyIn == null ? (preset?.minBuyIn ?? bigBlind * 50) : Number(minBuyIn);
-    const max = maxBuyIn == null ? (preset?.maxBuyIn ?? bigBlind * 200) : Number(maxBuyIn);
-    if (
-      !Number.isInteger(min) ||
-      !Number.isInteger(max) ||
-      min < floor ||
-      max > ceiling ||
-      max < min
-    ) {
+    // default the creator is free to override.
+    const preset = STAKE_TIERS.find((t) => t.smallBlind === sb && t.bigBlind === bb);
+    const min = minBuyIn == null ? (preset?.minBuyIn ?? bb * 50) : Number(minBuyIn);
+    const max =
+      maxBuyIn == null ? (preset?.maxBuyIn ?? Math.min(bb * 200, BUY_IN_CAP)) : Number(maxBuyIn);
+    // Two limits only: the hard money cap, and one big blind at the bottom —
+    // not a taste in table depth, just the smallest stack that can be dealt a
+    // hand. A min buy-in under the blind would sell seats that never play.
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < bb || max > BUY_IN_CAP || max < min) {
       throw new Error(
-        `Buy-ins must be between ${floor / 100} and ${ceiling / 100} tokens, with min at or below max`
+        `Buy-ins must be between ${bb / 100} (one big blind) and ${BUY_IN_CAP / 100} tokens, with min at or below max`
       );
     }
     const seats = maxSeats == null ? 8 : Number(maxSeats);
@@ -232,7 +225,7 @@ export class TableManager {
     const def = {
       name: trimmed,
       smallBlind: sb,
-      bigBlind,
+      bigBlind: bb,
       minBuyIn: min,
       maxBuyIn: max,
       maxSeats: seats,

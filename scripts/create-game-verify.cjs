@@ -112,35 +112,41 @@ const openModal = async (page) => {
   const tiersGone = await page.evaluate(() => document.querySelectorAll('.tier').length === 0);
   check('the tier cards clear out of the way in custom mode', tiersGone, 'they are still on screen');
 
-  const hasBlinds = await page.evaluate(() => Boolean(document.querySelector('.create__blinds input')));
-  check('custom lets you set the blinds, not just the buy-ins', hasBlinds);
+  const blindInputs = await page.evaluate(() => document.querySelectorAll('.create__blinds input').length);
+  check('custom offers both blinds as their own inputs', blindInputs === 2, `${blindInputs} inputs`);
 
   const band = await page.evaluate(() => document.querySelector('.create__hint').textContent.trim());
   check(
-    'custom states the bands it will be held to',
-    /Blinds up to 0\.50 \/ 1\.00/.test(band) && /20–300 big blinds/.test(band),
+    'custom states the two hard lines and nothing else',
+    /2\.00 big blind/.test(band) && /one big blind to 300\.00 tokens/.test(band),
     `hint reads: ${band}`
   );
 
-  // Type an off-tier blind: the big blind follows at 2x and the buy-ins move to a
-  // sane depth rather than staying at numbers that meant something else.
-  await page.evaluate(() => {
-    const el = document.querySelector('.create__blinds input');
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-    setter.call(el, '0.15');
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await sleep(250);
-  const shape = await page.evaluate(() => ({
-    bb: document.querySelector('.create__bb').textContent.trim(),
+  // Type new blinds: the buy-ins are the creator's own numbers and must not be
+  // rewritten underneath them.
+  const before = await page.evaluate(() => ({
     min: document.querySelectorAll('.create__buyins input')[0].value,
     max: document.querySelectorAll('.create__buyins input')[1].value,
   }));
-  check('the big blind tracks the small one at 2x', shape.bb === '0.30', `big blind reads ${shape.bb}`);
+  await page.evaluate(() => {
+    const set = (el, v) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const [sb, bb] = document.querySelectorAll('.create__blinds input');
+    set(sb, '0.15');
+    set(bb, '0.45');
+  });
+  await sleep(250);
+  const after = await page.evaluate(() => ({
+    min: document.querySelectorAll('.create__buyins input')[0].value,
+    max: document.querySelectorAll('.create__buyins input')[1].value,
+  }));
   check(
-    'the buy-ins follow the blinds to a sane depth',
-    shape.min === '15' && shape.max === '60',
-    `buy-ins ${shape.min} – ${shape.max} (50–200bb of 0.30 expected)`
+    'changing the blinds leaves the buy-ins alone',
+    after.min === before.min && after.max === before.max,
+    `buy-ins moved from ${before.min}–${before.max} to ${after.min}–${after.max}`
   );
 
   await sleep(200);
@@ -169,18 +175,25 @@ const openModal = async (page) => {
     `${deep.status} ${JSON.stringify(deep.body)}`
   );
 
-  const nosebleed = await tryCreate({ name: 'Nosebleed Stakes', smallBlind: 500 });
+  const nosebleed = await tryCreate({ name: 'Nosebleed Stakes', smallBlind: 150, bigBlind: 300 });
   check(
-    'the server refuses blinds above the top tier',
+    'the server refuses blinds above the ceiling',
     nosebleed.status === 400 && /Blinds must be/.test(nosebleed.body.error ?? ''),
     `${nosebleed.status} ${JSON.stringify(nosebleed.body)}`
   );
 
-  const offTier = await tryCreate({ name: 'Fifteen Cent Game', smallBlind: 15 });
+  const backwards = await tryCreate({ name: 'Backwards Blinds', smallBlind: 50, bigBlind: 25 });
   check(
-    'the server accepts an off-tier blind',
-    offTier.status === 201 && offTier.body.table?.bigBlind === 30,
-    `${offTier.status} ${JSON.stringify(offTier.body)}`
+    'the server refuses a small blind above the big one',
+    backwards.status === 400 && /Blinds must be/.test(backwards.body.error ?? ''),
+    `${backwards.status} ${JSON.stringify(backwards.body)}`
+  );
+
+  const lopsided = await tryCreate({ name: 'Lopsided Game', smallBlind: 15, bigBlind: 45 });
+  check(
+    'the server accepts blinds of any shape inside the lines',
+    lopsided.status === 201 && lopsided.body.table?.bigBlind === 45,
+    `${lopsided.status} ${JSON.stringify(lopsided.body)}`
   );
 
   await browser.close();

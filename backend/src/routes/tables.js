@@ -1,12 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
-import {
-  STAKE_TIERS,
-  BUY_IN_MIN_BB,
-  BUY_IN_MAX_BB,
-  SMALL_BLIND_MIN,
-  SMALL_BLIND_MAX,
-} from '../game/tableManager.js';
+import { STAKE_TIERS, BUY_IN_CAP, BIG_BLIND_MAX } from '../game/tableManager.js';
 
 export default function tablesRouter(manager) {
   const router = Router();
@@ -26,17 +20,18 @@ export default function tablesRouter(manager) {
         minBuyIn,
         maxBuyIn,
       })),
-      buyIn: { minBb: BUY_IN_MIN_BB, maxBb: BUY_IN_MAX_BB },
-      blinds: { minSb: SMALL_BLIND_MIN, maxSb: SMALL_BLIND_MAX },
+      buyIn: { cap: BUY_IN_CAP },
+      blinds: { maxBb: BIG_BLIND_MAX },
     });
   });
 
   router.post('/', requireAuth, async (req, res) => {
-    const { name, smallBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn, maxSeats } = req.body ?? {};
+    const { name, smallBlind, bigBlind, isPrivate, sevenDeuce, minBuyIn, maxBuyIn, maxSeats } = req.body ?? {};
     try {
       const table = await manager.createTable({
         name,
         smallBlind: Number(smallBlind),
+        bigBlind,
         isPrivate,
         sevenDeuce,
         minBuyIn,

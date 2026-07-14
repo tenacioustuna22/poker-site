@@ -262,24 +262,36 @@ test('the +15s button is locked out until the final seconds of the clock', async
 
 test('createTable honors a custom buy-in range and rejects a bad one', async () => {
   const m = await newManager();
-  // 0.10/0.20: the band is 20–300 big blinds, so 4.00–60.00 tokens.
+  // Deep for the blinds or shallow for them — the creator's call. The only
+  // lines are one big blind at the bottom and the hard money cap at the top.
   const t = await m.createTable({
     name: 'Deep Game',
     smallBlind: 10,
     minBuyIn: 4000,
-    maxBuyIn: 6000,
+    maxBuyIn: 29900,
     createdBy: alice,
   });
   assert.equal(t.minBuyIn, 4000);
-  assert.equal(t.maxBuyIn, 6000);
+  assert.equal(t.maxBuyIn, 29900);
+
+  const stub = await m.createTable({
+    name: 'One Blind Stub',
+    smallBlind: 10,
+    minBuyIn: 20,
+    maxBuyIn: 100,
+    createdBy: alice,
+  });
+  assert.equal(stub.minBuyIn, 20, 'one big blind is the smallest stack that can play');
+
+  // Below a big blind, the seat could never be dealt a hand.
   await assert.rejects(
-    m.createTable({ name: 'Too Short', smallBlind: 10, minBuyIn: 100, maxBuyIn: 4000, createdBy: alice }),
+    m.createTable({ name: 'Too Short', smallBlind: 10, minBuyIn: 10, maxBuyIn: 4000, createdBy: alice }),
     /Buy-ins must be/
   );
   // Tokens are dollars, and anyone can open a game: nobody gets to quietly
   // spin up a table where a single buy-in is hundreds of real dollars.
   await assert.rejects(
-    m.createTable({ name: 'Too Deep', smallBlind: 10, minBuyIn: 4000, maxBuyIn: 100000, createdBy: alice }),
+    m.createTable({ name: 'Too Deep', smallBlind: 10, minBuyIn: 4000, maxBuyIn: 30001, createdBy: alice }),
     /Buy-ins must be/
   );
   await assert.rejects(
@@ -289,7 +301,7 @@ test('createTable honors a custom buy-in range and rejects a bad one', async () 
   m.stop();
 });
 
-test('blinds off the tiers are allowed, but not above the top of them', async () => {
+test('blinds are the creator\'s: any shape up to the ceiling, small at or below big', async () => {
   const m = await newManager();
   m.stop();
 
@@ -300,10 +312,26 @@ test('blinds off the tiers are allowed, but not above the top of them', async ()
   assert.equal(odd.minBuyIn, 700, 'buy-ins default to a sane depth off-tier');
   assert.equal(odd.maxBuyIn, 2800);
 
-  // Buy-ins are capped in big blinds, so the blinds are capped in turn — letting
-  // them climb would lift the cap on real money along with them.
+  // The big blind is its own number — no rule ties it to twice the small.
+  const lopsided = await m.createTable({ name: 'Lopsided', smallBlind: 10, bigBlind: 75, createdBy: alice });
+  assert.equal(lopsided.smallBlind, 10);
+  assert.equal(lopsided.bigBlind, 75);
+
+  const even = await m.createTable({ name: 'Even Blinds', smallBlind: 20, bigBlind: 20, createdBy: alice });
+  assert.equal(even.bigBlind, 20, 'equal blinds are a legal, if odd, game');
+
+  // Only two hard lines: the small blind never exceeds the big one, and the big
+  // blind never exceeds the ceiling.
   await assert.rejects(
-    m.createTable({ name: 'High Roller', smallBlind: 51, createdBy: alice }),
+    m.createTable({ name: 'Backwards Blinds', smallBlind: 50, bigBlind: 25, createdBy: alice }),
+    /Blinds must be/
+  );
+  await assert.rejects(
+    m.createTable({ name: 'Nosebleed', smallBlind: 150, createdBy: alice }),
+    /Blinds must be/
+  );
+  await assert.rejects(
+    m.createTable({ name: 'Nosebleed Big', smallBlind: 50, bigBlind: 201, createdBy: alice }),
     /Blinds must be/
   );
   await assert.rejects(

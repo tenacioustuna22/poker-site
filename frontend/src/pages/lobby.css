@@ -558,16 +558,6 @@
   align-items: center;
 }
 .create__blinds .field__input { width: 100%; min-width: 0; }
-/* The big blind is always twice the small one, so it is shown, not asked for. */
-.create__bb {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  color: var(--ink-dim);
-  padding: 0.55rem 0.7rem;
-  border: 1px dashed #d9d0bc;
-  border-radius: 10px;
-  text-align: center;
-}
 
 .wallet__withdraw {
   width: 100%;
