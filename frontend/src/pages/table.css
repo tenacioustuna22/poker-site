@@ -888,7 +888,8 @@
 }
 .sizer__confirm .act { flex: none; padding: 0.85rem 1.1rem; white-space: nowrap; }
 .sizer__confirm .act--brass { flex: 1; min-width: 0; }
-.sizer__confirm .dock__clock {
+.sizer__confirm .dock__clock,
+.sizer__confirm .dock__time {
   flex: none;
   display: grid;
   place-items: center;
@@ -1147,7 +1148,13 @@
   .sizer__preset { font-size: 0.66rem; letter-spacing: 0.04em; padding: 0.65rem 0.2rem; }
   .sizer__step { width: 2.8rem; height: 2.8rem; }
   .sizer__amount { width: 4.6rem; font-size: 0.95rem; }
-  .sizer__confirm .act { padding: 0.9rem 0.6rem; }
+
+  /* Clock, time bank, Back and Call take the top line; the raise drops to its
+     own full-width row, which is both the only way five controls fit and the
+     right place for the one button that commits — under the thumb. */
+  .sizer__confirm { flex-wrap: wrap; }
+  .sizer__confirm .act { padding: 0.85rem 0.6rem; }
+  .sizer__confirm .act--brass { flex: 1 1 100%; }
 
   .preselect { width: 100%; gap: 0.45rem; }
   .preselect .tbl__hint { flex-basis: 100%; text-align: center; margin: 0 0 0.1rem; }

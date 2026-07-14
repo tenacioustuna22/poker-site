@@ -159,6 +159,19 @@ const check = (label, ok, detail = '') => {
     `action row: ${callInMenu.join(' | ')}`
   );
 
+  // Sizing a raise is when the clock actually bites, so the time bank has to be
+  // buyable from in here rather than only from the dock.
+  const timeBank = await live.evaluate(() => {
+    const btn = document.querySelector('.sizer__confirm .dock__time');
+    return btn ? { label: btn.textContent.trim(), disabled: btn.disabled } : null;
+  });
+  check('the extra-time button is reachable from the sizing menu', timeBank?.label === '+15s', `saw ${JSON.stringify(timeBank)}`);
+  check(
+    'extra time still only unlocks in the final seconds',
+    timeBank?.disabled === true,
+    'it should be locked out with a full clock still running'
+  );
+
   const labels = await live.evaluate(() =>
     [...document.querySelectorAll('.sizer__preset')].map((x) => x.textContent.trim())
   );

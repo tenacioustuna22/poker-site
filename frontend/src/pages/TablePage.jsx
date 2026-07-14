@@ -1162,6 +1162,24 @@ export default function TablePage({ token, user, onUser }) {
                   {acting.timeBank ? `+${secondsLeft}s` : `${secondsLeft}s`}
                 </span>
               )}
+              {/* Sizing a raise is exactly when the clock bites, so the time bank
+                  has to be reachable from in here — backing out to the dock to buy
+                  time would cost the seconds you were trying to buy. */}
+              {acting && acting.bank >= 15000 && (
+                <button
+                  type="button"
+                  className="dock__time"
+                  disabled={busy || secondsLeft > 5}
+                  title={
+                    secondsLeft > 5
+                      ? `Available in the final 5 seconds — ${Math.floor(acting.bank / 1000)}s of extra time left`
+                      : `${Math.floor(acting.bank / 1000)}s of extra time left`
+                  }
+                  onClick={() => send('table:time', {})}
+                >
+                  +15s
+                </button>
+              )}
               <button type="button" className="act act--ghost" onClick={() => setSizing(false)}>
                 ‹ Back
               </button>
