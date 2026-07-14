@@ -87,6 +87,7 @@ class Bot {
   constructor(i) {
     this.name = `soak_${i}`;
     this.tableId = null;
+    this.seatedAt = new Set();
     this.acting = false;
     this.stopped = false;
   }
@@ -146,6 +147,7 @@ class Bot {
             const res = await this.emit('table:sit', { tableId: t.id, seatIdx, buyIn });
             if (res.ok) {
               this.tableId = t.id;
+              this.seatedAt.add(t.id);
               stats.sits++;
             } else if (String(res.error).includes('need') || String(res.error).includes('Buy-in')) {
               await api(`/admin/players/${this.id}/adjust`, { amount: 100, note: 'rebuy' }, Bot.adminToken);
@@ -167,15 +169,23 @@ class Bot {
 
   async shutdown() {
     this.stopped = true;
-    // Leave until the seat is actually gone (mid-hand leaves settle at the
-    // hand boundary, so retry while the hand plays out).
-    for (let i = 0; i < 40; i++) {
-      if (!this.tableId) break;
-      const res = await this.emit('table:leave', { tableId: this.tableId });
-      if (res.ok && !res.pending) break;
-      if (!res.ok && String(res.error).includes('Not seated')) break;
-      await sleep(1500);
+    // Leave every table this bot ever sat at, not just the latest: browsing
+    // back to a table you pending-left reclaims the seat (that's deliberate —
+    // "coming back" cancels a leave), so a bot that joined a room while
+    // table-shopping may still own a chair it has long forgotten about.
+    for (const tableId of new Set([...this.seatedAt, ...(this.tableId ? [this.tableId] : [])])) {
+      let last = null;
+      for (let i = 0; i < 40; i++) {
+        last = await this.emit('table:leave', { tableId });
+        if (last.ok && !last.pending) break;
+        if (!last.ok && String(last.error).includes('Not seated')) break;
+        await sleep(1500);
+      }
+      if (last && !last.ok && !String(last.error).includes('Not seated')) {
+        console.log(`  bot ${this.name ?? this.id} gave up leaving table ${tableId}: ${JSON.stringify(last)}`);
+      }
     }
+    this.tableId = null;
     this.socket.disconnect();
   }
 }
@@ -198,7 +208,49 @@ for (const b of bots) {
 await sleep(SECONDS * 1000);
 console.log('winding down: everyone cashes out…');
 await Promise.all(bots.map((b) => b.shutdown()));
-await sleep(2000);
+
+// Mid-hand leaves settle at the hand boundary, and with every bot silent a
+// hand only advances by action timeouts — so give the boundary time to arrive
+// before declaring chips stranded. This is patience, not forgiveness: seats
+// that never drain still fail the check below.
+{
+  const started = Date.now();
+  let remaining = -1;
+  while (Date.now() - started < 120000) {
+    remaining = (await pool.query(`SELECT count(*)::int n FROM table_seats`)).rows[0].n;
+    if (remaining === 0) break;
+    await sleep(2000);
+  }
+  console.log(
+    remaining === 0
+      ? `  (seats drained ${Math.round((Date.now() - started) / 1000)}s after the bots went quiet)`
+      : `  (waited ${Math.round((Date.now() - started) / 1000)}s; ${remaining} seats never drained)`
+  );
+
+  // Autopsy: photograph the wedged tables' in-memory state while the server
+  // still breathes — phase, whose turn it is, whether a clock is running.
+  if (remaining !== 0) {
+    const { rows } = await pool.query(`SELECT DISTINCT table_id FROM table_seats`);
+    for (const { table_id } of rows) {
+      const st = await fetch(`http://localhost:${PORT}/api/dev/table/${table_id}/state`).then((r) =>
+        r.json()
+      );
+      console.log(
+        `  table ${table_id}: phase=${st.hand?.phase ?? 'no hand'} ` +
+          `actor=${st.hand?.currentActor ?? st.hand?.toAct ?? '?'} clock=${JSON.stringify(st.hand?.clock ?? null)} ` +
+          `seats=${JSON.stringify(
+            (st.seats ?? [])
+              .filter(Boolean)
+              .map((s) => ({ u: s.userId, chips: s.chips, out: s.sittingOut, conn: s.connected, inHand: s.inHand }))
+          )}`
+      );
+    }
+    console.log('  last server log lines:');
+    console.log(
+      serverLog.split('\n').filter(Boolean).slice(-6).map((l) => `    ${l.slice(0, 200)}`).join('\n')
+    );
+  }
+}
 
 // ---- invariants ----
 const q = (sql, params) => pool.query(sql, params).then((r) => r.rows);

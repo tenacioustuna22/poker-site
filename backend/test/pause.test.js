@@ -171,6 +171,36 @@ test('a table pause ends on its own after the break window', async () => {
   manager.stop();
 });
 
+// The actor's clock belongs to the actor. Before this was pinned down, any
+// table activity — a reconnect, a leave retry, a spectator joining — re-armed
+// the action timer with a fresh full delay, so enough chatter could keep a
+// timeout from ever landing and stall the hand indefinitely.
+test('table chatter does not reset the actor\'s clock', async () => {
+  const { manager, tableId, a, b } = await seated();
+  await manager.sit(tableId, a, 'a', 0, 1000);
+  await manager.sit(tableId, b, 'b', 1, 1000);
+  const table = manager.tables.get(tableId);
+  let guard = 300;
+  while (!table.hand && guard-- > 0) await settle(10);
+
+  const before = manager.actionDeadlines.get(tableId)?.deadline;
+  assert.ok(before, 'someone is on the clock');
+
+  // The noisiest things a table hears that are not an action.
+  for (let i = 0; i < 4; i++) {
+    await manager.setPresence(tableId, a, true);
+    await manager.setPresence(tableId, b, true);
+  }
+  await settle(60);
+
+  assert.equal(
+    manager.actionDeadlines.get(tableId)?.deadline,
+    before,
+    'the countdown never flinched'
+  );
+  manager.stop();
+});
+
 test('the pause survives a restart until the host lifts it', async () => {
   await halt.setPaused(true);
 

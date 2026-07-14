@@ -163,7 +163,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/tables', tablesRouter(manager));
 app.use('/api/admin', adminRoutes(manager, io));
 app.use('/api/notes', notesRoutes);
-if (!PROD) app.use('/api/dev', devRoutes);
+if (!PROD) app.use('/api/dev', devRoutes(manager));
 
 // In production one process serves the built frontend too.
 if (PROD) {

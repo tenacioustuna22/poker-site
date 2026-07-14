@@ -618,11 +618,22 @@ export class TableManager {
 
   #armTimers(table, usingBank = false, bankDelay = 0) {
     if (this.stopped) return;
+
+    // The clock belongs to the actor, not to the table's chatter. Re-arming on
+    // every pass would hand a fresh full delay out whenever anything happened
+    // at the table — a leave retry, a reconnect, a top-up — so a spectator
+    // hopping in and out could reset the actor's countdown forever and no
+    // timeout would ever land. Same actor still thinking: leave their clock be.
+    const phase = table.hand?.phase;
+    if (phase === 'acting' && !usingBank && this.actionTimers.has(table.id)) {
+      const running = this.actionDeadlines.get(table.id);
+      if (running?.actorId === table.hand.currentActorId()) return;
+    }
+
     clearTimeout(this.actionTimers.get(table.id));
     this.actionTimers.delete(table.id);
     this.actionDeadlines.delete(table.id);
 
-    const phase = table.hand?.phase;
     if (phase === 'acting' || phase === 'ritOffer' || phase === 'runout') {
       clearTimeout(this.nextHandTimers.get(table.id));
       this.nextHandTimers.delete(table.id);
@@ -639,6 +650,7 @@ export class TableManager {
         deadline: Date.now() + delay,
         total: delay,
         timeBank: usingBank,
+        actorId,
       });
       const timer = setTimeout(() => {
         this.#run(table.id, async () => {
