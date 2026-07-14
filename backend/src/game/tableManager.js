@@ -246,6 +246,18 @@ export class TableManager {
     }
   }
 
+  // Resume after a pause: everyone proves they came back before being dealt.
+  // The fresh sit-out clock also means a player who wandered off for good gets
+  // their chips walked home by the ordinary AFK cash-out.
+  sitOutAll() {
+    for (const table of this.tables.values()) {
+      this.#run(table.id, async () => {
+        table.sitOutEveryone();
+        await this.#postProcess(table);
+      }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'sit-out-all failed'));
+    }
+  }
+
   // Terminal: in-flight queue tasks may still land after this, but the
   // stopped flag keeps them from re-arming timers and dealing on.
   stop() {

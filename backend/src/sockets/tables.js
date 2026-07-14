@@ -90,7 +90,9 @@ export function attachTableSockets(io, manager) {
         system: true,
         userId: null,
         username: null,
-        text: on ? PAUSE_MSG : 'The host has resumed play — shuffling up.',
+        text: on
+          ? PAUSE_MSG
+          : 'The host has resumed play — hit "Deal me back in" when you\'re at your seat.',
         at: Date.now(),
       });
     }

@@ -92,6 +92,17 @@ export class Table {
 
   // The way back in after a timeout (or any deliberate sit-out) for a player
   // who never lost their socket.
+  // After a maintenance break, presence has to be proven, not assumed: anyone
+  // dealt in absent would be blinded and folded by the clock. Everyone sits
+  // out and clicks back in — the same posture a reboot restores seats to.
+  // A player in a live hand is skipped; they are demonstrably here.
+  sitOutEveryone() {
+    for (const seat of this.seats) {
+      if (!seat || this.#inRunningHand(seat.userId)) continue;
+      this.#sitOut(seat);
+    }
+  }
+
   sitIn(userId) {
     const seat = this.seats[this.#seatOf(userId)];
     if (!seat) throw new Error('Not seated at this table');

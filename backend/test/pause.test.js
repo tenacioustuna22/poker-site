@@ -79,6 +79,34 @@ test('leaving a paused table still cashes out to the wallet', async () => {
   manager.stop();
 });
 
+// Nobody pays a blind for having stepped away during the break: resume sits
+// everyone out, and the deal waits until two players have proven they're back.
+test('resume deals nothing until players sit back in by hand', async () => {
+  const { manager, tableId, a, b } = await seated();
+  await halt.setPaused(true);
+  await manager.sit(tableId, a, 'a', 0, 1000);
+  await manager.sit(tableId, b, 'b', 1, 1000);
+  await settle();
+
+  // The exact sequence the admin route runs on resume.
+  await halt.setPaused(false);
+  manager.sitOutAll();
+  await settle();
+
+  const table = manager.tables.get(tableId);
+  assert.ok(table.seats[0].sittingOut && table.seats[1].sittingOut, 'everyone is sat out');
+  assert.equal(table.hand, null, 'no deal on resume');
+
+  await manager.sitIn(tableId, a);
+  await settle();
+  assert.equal(table.hand, null, 'one returner is not a game');
+
+  await manager.sitIn(tableId, b);
+  await settle();
+  assert.ok(table.hand, 'the second click back starts the deal');
+  manager.stop();
+});
+
 test('the pause survives a restart until the host lifts it', async () => {
   await halt.setPaused(true);
 

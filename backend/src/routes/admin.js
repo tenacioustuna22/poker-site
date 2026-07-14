@@ -35,7 +35,10 @@ router.post('/pause', async (req, res) => {
   try {
     const paused = await setPaused(on);
     manager.onPauseChanged?.(on);
-    manager.nudgeAll();
+    // Resuming sits everyone out first: after a break, presence is proven by a
+    // click, not assumed — nobody gets blinded for having stepped away.
+    if (on) manager.nudgeAll();
+    else manager.sitOutAll();
     log.info({ admin: req.userId, on }, 'host pause toggled');
     res.json({ paused });
   } catch (err) {
