@@ -71,7 +71,15 @@ const ECONOMY = `
            coalesce(sum(amount) FILTER (WHERE type NOT IN ${KNOWN_TYPES}), 0)  AS unknown_total
       FROM token_transactions
   ), b AS (SELECT coalesce(sum(token_balance), 0) AS wallets FROM users),
-     s AS (SELECT coalesce(sum(chips), 0)::numeric / 100 AS chips FROM table_seats)
+     s AS (SELECT coalesce(sum(chips), 0)::numeric / 100 AS chips FROM table_seats),
+     -- Per wallet, not in total: two players drifting +100 and -100 cancel out
+     -- of a grand total and would read as balanced while both are wrong.
+     d AS (SELECT count(*)::int AS adrift FROM (
+             SELECT u.id FROM users u
+             LEFT JOIN token_transactions t ON t.user_id = u.id
+             GROUP BY u.id
+             HAVING u.token_balance <> coalesce(sum(t.amount), 0)
+           ) x)
   SELECT round(b.wallets, 2)              AS wallets,
          round(s.chips, 2)                AS chips_on_tables,
          round(b.wallets + s.chips, 2)    AS circulation,
@@ -83,10 +91,11 @@ const ECONOMY = `
          t.months_comped,
          t.unknown_rows,
          round(t.unknown_total, 2)        AS unknown_total,
-         b.wallets = t.ledger_total       AS balances_backed,
+         d.adrift = 0                     AS balances_backed,
          s.chips = -t.table_flow          AS chips_backed,
-         b.wallets + s.chips = t.external_supply AS reconciles
-    FROM t, b, s`;
+         (b.wallets + s.chips = t.external_supply AND d.adrift = 0) AS reconciles,
+         d.adrift
+    FROM t, b, s, d`;
 
 const LEDGER = `
   SELECT tt.id, tt.created_at, u.username, tt.amount, tt.type, tt.table_id, tt.note
@@ -157,7 +166,7 @@ try {
     const reason =
       `audit found the books do not balance: circulation ${Number(econ.circulation).toFixed(2)} ` +
       `vs supply ${Number(econ.external_supply).toFixed(2)}` +
-      (econ.balances_backed ? '' : '; a wallet moved outside the ledger') +
+      (econ.balances_backed ? '' : `; ${econ.adrift} wallet(s) do not match their ledger`) +
       (econ.chips_backed ? '' : '; chips exist that no buy-in paid for');
     const { rows } = await pool.query(
       `UPDATE system_state SET halted_at = now(), reason = $1
@@ -250,7 +259,7 @@ try {
   } else {
     console.log(`MISMATCH - circulation ${n(econ.circulation)} vs supply ${n(econ.external_supply)}`);
     if (!econ.balances_backed) {
-      console.log('  * a wallet balance moved without a ledger row');
+      console.log(`  * ${econ.adrift} wallet(s) do not match the sum of their own ledger rows`);
     }
     if (!econ.chips_backed) {
       console.log('  * chips are on a table that no buy-in paid for');

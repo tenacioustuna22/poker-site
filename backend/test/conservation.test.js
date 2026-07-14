@@ -1,6 +1,12 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setupTestDb, createUser } from './helpers/testDb.js';
+
+const run = promisify(execFile);
 
 process.env.JWT_SECRET ??= 'test-secret';
 
@@ -118,6 +124,40 @@ test('a halt written from outside the process is picked up by the server', async
 
   assert.equal(halt.isHalted(), true, 'the server picks up a halt it did not set');
   assert.match(halt.haltState().reason, /do not balance/);
+});
+
+// The trap in checking wallets as a grand total: one player drifting +100 and
+// another -100 cancel out of the sum, and the books read as balanced while two
+// people's money is individually wrong. The audit must check every wallet
+// against its own ledger — this drives the real script to prove it does.
+test('offsetting drift between two players still halts the club', async () => {
+  const a = await createUser(pool, `c_off_a_${Date.now() % 100000}`, '100.00');
+  const b = await createUser(pool, `c_off_b_${Date.now() % 100000}`, '100.00');
+  await pool.query(
+    `INSERT INTO token_transactions (user_id, amount, type)
+     VALUES ($1, '100.00', 'admin'), ($2, '100.00', 'admin')`,
+    [a, b]
+  );
+  // Rob Peter to pay Paul, outside the ledger. The totals still agree.
+  await pool.query(`UPDATE users SET token_balance = token_balance + 100 WHERE id = $1`, [a]);
+  await pool.query(`UPDATE users SET token_balance = token_balance - 100 WHERE id = $1`, [b]);
+
+  const out = await run(
+    process.execPath,
+    ['scripts/audit-export.mjs'],
+    { env: { ...process.env, AUDIT_DIR: join(tmpdir(), `audit-off-${Date.now()}`) } }
+  ).catch((err) => err); // a mismatch exits non-zero, which execFile treats as an error
+
+  // Other tests in this file seed users without ledger rows, so the count is
+  // "at least our two", not exactly two — the halt is what matters.
+  assert.match(String(out.stdout), /\d+ wallet\(s\) do not match/);
+  await halt.loadHalt();
+  assert.equal(halt.isHalted(), true, 'cancelling drift does not slip past the books');
+  assert.match(halt.haltState().reason, /do not match their ledger/);
+
+  // Clean up the drift so later tests start from balanced books.
+  await pool.query(`UPDATE users SET token_balance = token_balance - 100 WHERE id = $1`, [a]);
+  await pool.query(`UPDATE users SET token_balance = token_balance + 100 WHERE id = $1`, [b]);
 });
 
 // The kill switch must not depend on the database being reachable at the very
