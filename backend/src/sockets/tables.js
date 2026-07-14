@@ -1,7 +1,7 @@
 import { decodeToken, assertTokenCurrent } from '../services/auth.js';
 import { assertMember } from '../services/admin.js';
 import { touchActivity } from '../services/activity.js';
-import { isHalted } from '../services/halt.js';
+import { isHalted, isPaused } from '../services/halt.js';
 
 const room = (tableId) => `table:${tableId}`;
 
@@ -12,6 +12,14 @@ const VOID_MSG =
   'Every stack is back where it started and nothing has been lost.';
 
 const HALT_MSG = 'The club is paused while the host checks the books. Nothing has been lost.';
+
+const PAUSE_MSG =
+  'The host has paused the club — the current hand finishes, and seats and top-ups reopen when play resumes.';
+
+// While paused, only what *starts* something is refused. The live hand still
+// plays out (acting must work), and leaving always works — a pause never traps
+// anyone's chips at a table.
+const PAUSED_BLOCKED = new Set(['table:sit', 'table:topUp']);
 
 const RANK_WORDS = {
   A: 'ace', K: 'king', Q: 'queen', J: 'jack', T: 'ten', 9: 'nine', 8: 'eight',
@@ -68,11 +76,25 @@ export function attachTableSockets(io, manager) {
     const sockets = await io.in(room(tableId)).fetchSockets();
     const watchers = watcherCount(tableId, sockets);
     for (const s of sockets) {
-      s.emit('table:state', { ...manager.state(tableId, s.data.userId), watchers });
+      s.emit('table:state', { ...manager.state(tableId, s.data.userId), watchers, paused: isPaused() });
     }
     return watchers;
   }
   manager.onChange = (tableId) => broadcast(tableId).catch((err) => console.error(err));
+
+  // The dealer announces a pause and a resume in every room, so the table
+  // itself says why nothing is being dealt.
+  manager.onPauseChanged = (on) => {
+    for (const tableId of manager.tables.keys()) {
+      pushChat(tableId, {
+        system: true,
+        userId: null,
+        username: null,
+        text: on ? PAUSE_MSG : 'The host has resumed play — shuffling up.',
+        at: Date.now(),
+      });
+    }
+  };
 
   // A voided hand is money-safe but it is not invisible: the table is told
   // plainly that the hand did not count and that nobody lost anything.
@@ -142,6 +164,7 @@ export function attachTableSockets(io, manager) {
         // Joining still works so a player can see the table and read why it is
         // stopped; nothing that could move a chip does.
         if (isHalted() && event !== 'table:join') return ack({ ok: false, error: HALT_MSG });
+        if (isPaused() && PAUSED_BLOCKED.has(event)) return ack({ ok: false, error: PAUSE_MSG });
         try {
           const tableId = Number(payload?.tableId);
           if (!manager.has(tableId)) throw new Error('Table not found');

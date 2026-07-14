@@ -4,6 +4,7 @@ import {
   getAdminOverview,
   adminSetMember,
   adminSetBanned,
+  adminSetPaused,
   adminAdjust,
   adminCreateInvite,
   adminResetCode,
@@ -242,6 +243,7 @@ export default function AdminPage({ token, user }) {
   const [banning, setBanning] = useState(null);
   const [tab, setTab] = useState('players');
   const [search, setSearch] = useState('');
+  const [pausing, setPausing] = useState(false);
   // The two lists the host acts on are open; the two they only consult are not.
   const [shut, setShut] = useState({ inactive: true, banned: true });
 
@@ -262,6 +264,17 @@ export default function AdminPage({ token, user }) {
       load();
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function togglePause(on) {
+    try {
+      await adminSetPaused(token, on);
+      setPausing(false);
+      load();
+    } catch (err) {
+      setError(err.message);
+      setPausing(false);
     }
   }
 
@@ -362,20 +375,49 @@ nssm start NoRakeClub`}
               </div>
             </div>
 
-            <div className="admin__tabs" role="tablist">
-              {TABS.map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === key}
-                  className={`admin__tab ${tab === key ? 'admin__tab--on' : ''}`}
-                  onClick={() => setTab(key)}
-                >
-                  {label}
-                  {key === 'players' && <i className="admin__tabCount">{data.players.length}</i>}
-                </button>
-              ))}
+            <div className="admin__bar">
+              <div className="admin__tabs" role="tablist">
+                {TABS.map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === key}
+                    className={`admin__tab ${tab === key ? 'admin__tab--on' : ''}`}
+                    onClick={() => setTab(key)}
+                  >
+                    {label}
+                    {key === 'players' && <i className="admin__tabCount">{data.players.length}</i>}
+                  </button>
+                ))}
+              </div>
+              <span className="admin__pauseCtl">
+                {data.paused ? (
+                  <>
+                    <i className="admin__pausedNote">Paused since {when(data.paused)}</i>
+                    <button type="button" className="lob__signout" onClick={() => togglePause(false)}>
+                      Resume play
+                    </button>
+                  </>
+                ) : pausing ? (
+                  <>
+                    <button
+                      type="button"
+                      className="lob__signout admin__ban"
+                      onClick={() => togglePause(true)}
+                    >
+                      Confirm pause
+                    </button>
+                    <button type="button" className="lob__signout" onClick={() => setPausing(false)}>
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="lob__signout" onClick={() => setPausing(true)}>
+                    Pause club
+                  </button>
+                )}
+              </span>
             </div>
 
             {tab === 'players' && (

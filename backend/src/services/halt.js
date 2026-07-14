@@ -6,6 +6,7 @@ import { log } from '../log.js';
 // command runs against a stopped server, so the cache cannot go stale under us.
 let halted = null;
 let lastAuditAt = null;
+let pausedAt = null;
 // A halt raised here that has not reached the database yet. The kill switch
 // must work even when the database is having a bad moment, so the in-memory
 // flag is authoritative until the write lands — and the poll keeps retrying
@@ -26,9 +27,10 @@ export async function loadHalt() {
     await persistHalt(halted.reason);
   }
   const { rows } = await query(
-    `SELECT halted_at, reason, last_audit_at FROM system_state WHERE id`
+    `SELECT halted_at, reason, last_audit_at, paused_at FROM system_state WHERE id`
   );
   lastAuditAt = rows[0]?.last_audit_at ?? null;
+  pausedAt = rows[0]?.paused_at ?? null;
   if (rows[0]?.halted_at) {
     halted = { at: rows[0].halted_at, reason: rows[0].reason };
     unpersisted = false;
@@ -70,6 +72,24 @@ export function lastAudit() {
 
 export function haltedForSilence() {
   return halted?.reason === SILENCE;
+}
+
+// The host's pause: benign, instant, and its own flag — a pause is not a halt.
+// Nothing new starts (hands, seats, buy-ins), but the live hand finishes and
+// players can always cash out, because the books are not in doubt.
+export function isPaused() {
+  return pausedAt !== null;
+}
+
+export function pauseState() {
+  return pausedAt;
+}
+
+export async function setPaused(on) {
+  await query(`UPDATE system_state SET paused_at = $1 WHERE id`, [on ? new Date() : null]);
+  pausedAt = on ? new Date() : null;
+  log.info({ paused: Boolean(on) }, on ? 'club paused by the host' : 'club resumed by the host');
+  return pausedAt;
 }
 
 // Called when the books stop adding up. The in-memory flag goes up FIRST and

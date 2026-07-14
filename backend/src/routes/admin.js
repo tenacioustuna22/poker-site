@@ -13,7 +13,7 @@ import {
   listInvites,
 } from '../services/admin.js';
 import { issueResetCode } from '../services/auth.js';
-import { haltState, lastAudit, auditSilenceMs } from '../services/halt.js';
+import { haltState, lastAudit, auditSilenceMs, setPaused, pauseState } from '../services/halt.js';
 import { log } from '../log.js';
 
 export default function adminRoutes(manager, io) {
@@ -25,6 +25,21 @@ router.use(requireAuth, async (req, res, next) => {
     next();
   } catch (err) {
     res.status(403).json({ error: err.message });
+  }
+});
+
+// The host's pause. The current hand finishes and cash-outs keep working —
+// only what starts something is held: new hands, new seats, buy-ins, top-ups.
+router.post('/pause', async (req, res) => {
+  const on = Boolean(req.body?.on);
+  try {
+    const paused = await setPaused(on);
+    manager.onPauseChanged?.(on);
+    manager.nudgeAll();
+    log.info({ admin: req.userId, on }, 'host pause toggled');
+    res.json({ paused });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 
@@ -66,6 +81,7 @@ router.get('/overview', async (_req, res) => {
     adjustments,
     invites,
     halt: haltState(),
+    paused: pauseState(),
     audit: { lastAt: lastAudit(), silentHours: auditSilenceMs() / 3600000 },
   });
 });

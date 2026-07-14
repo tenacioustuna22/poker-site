@@ -60,6 +60,9 @@ export const adminAdjust = (token, playerId, amount, note) =>
 export const adminSetBanned = (token, playerId, banned) =>
   request(`/api/admin/players/${playerId}/ban`, { method: 'POST', body: { banned }, token });
 
+export const adminSetPaused = (token, on) =>
+  request('/api/admin/pause', { method: 'POST', body: { on }, token });
+
 export const adminCreateInvite = (token) =>
   request('/api/admin/invites', { method: 'POST', body: {}, token });
 

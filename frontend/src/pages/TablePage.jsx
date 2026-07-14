@@ -1073,6 +1073,12 @@ export default function TablePage({ token, user, onUser }) {
 
       {toast && <p className="tbl__toast" role="alert">{toast}</p>}
       {notice && <p className="tbl__toast tbl__toast--notice" role="status">{notice}</p>}
+      {st?.paused && !notice && (
+        <p className="tbl__toast tbl__toast--notice" role="status">
+          The host has paused the club — the current hand finishes, and play resumes when the
+          host says so. Your chips are safe, and you can leave any time.
+        </p>
+      )}
 
       {leaveWarn && (
         <div className="modal" role="dialog" aria-modal="true" aria-label="You're still in this hand">

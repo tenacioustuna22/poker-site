@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { Table } from './table.js';
 import { deriveHandStats } from './handStats.js';
 import * as store from '../db/tableStore.js';
-import { halt, isHalted } from '../services/halt.js';
+import { halt, isHalted, isPaused } from '../services/halt.js';
 import { log } from '../log.js';
 
 const DEFAULT_TABLES = [
@@ -233,6 +233,17 @@ export class TableManager {
       }
     }
     return null;
+  }
+
+  // Wake every table: re-run timers and rebroadcast state. Resuming from a
+  // pause needs this — nothing else would deal the next hand until a player
+  // happened to act, and the pause banner would linger until then too.
+  nudgeAll() {
+    for (const table of this.tables.values()) {
+      this.#run(table.id, async () => {
+        await this.#postProcess(table);
+      }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'nudge failed'));
+    }
   }
 
   // Terminal: in-flight queue tasks may still land after this, but the
@@ -603,11 +614,17 @@ export class TableManager {
       return;
     }
 
-    if (!this.draining && !isHalted() && table.canStartHand() && !this.nextHandTimers.has(table.id)) {
+    if (
+      !this.draining &&
+      !isHalted() &&
+      !isPaused() &&
+      table.canStartHand() &&
+      !this.nextHandTimers.has(table.id)
+    ) {
       const timer = setTimeout(() => {
         this.nextHandTimers.delete(table.id);
         this.#run(table.id, async () => {
-          if (this.draining || isHalted() || !table.canStartHand()) return;
+          if (this.draining || isHalted() || isPaused() || !table.canStartHand()) return;
           table.startHand();
           await this.#postProcess(table);
         }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'startHand failed'));

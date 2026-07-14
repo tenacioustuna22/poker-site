@@ -128,6 +128,24 @@
   overflow-x: auto;
 }
 
+.admin__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.admin__pauseCtl {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.admin__pausedNote {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--brass, #c6a04a);
+}
+
 .admin__tabs {
   display: flex;
   gap: 0.35rem;
