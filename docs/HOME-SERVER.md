@@ -158,16 +158,24 @@ day overwrites the same file and there is no such thing as an hourly restore
 point. And **retention counts files**, so 720 only means 30 days while the
 schedule stays hourly — reschedule it and that number has to move with it.
 
-If the folder syncs to OneDrive/Google Drive, the backups leave the house for
-free. Restoring is `psql -U poker -d poker -f <file>` into an empty database.
-
-**Test the restore, don't assume it.** An untested backup is not a backup:
+`C:\poker-backups` and `C:\poker-audit` are **junctions**: the real folders live
+inside OneDrive (so everything leaves the house as it is written), and the
+old paths keep working for every script, task, and Power Query connection.
+Recreate the same layout on a new machine:
 
 ```powershell
-psql -U poker -d postgres -c "CREATE DATABASE poker_restore_test"
-psql -U poker -d poker_restore_test -f C:\poker-backups\<newest>.sql
-psql -U poker -d poker_restore_test -c "SELECT count(*) FROM users, sum(token_balance) FROM users"
-psql -U poker -d postgres -c "DROP DATABASE poker_restore_test"
+New-Item -ItemType Junction -Path C:\poker-backups -Target "$env:OneDrive\poker-backups"
+New-Item -ItemType Junction -Path C:\poker-audit  -Target "$env:OneDrive\poker-audit"
+```
+
+Restoring is `psql -U poker -d poker -f <file>` into an empty database.
+
+**Test the restore monthly, don't assume it.** One command, safe with the
+club live — it restores the newest snapshot into a throwaway database, checks
+every wallet in it against its own ledger, and drops it:
+
+```powershell
+powershell -File C:\poker\scripts\restore-drill.ps1
 ```
 
 Note that a restore is rarely the right tool. If wallets have drifted from the
