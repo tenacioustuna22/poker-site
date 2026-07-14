@@ -183,6 +183,44 @@ ledger, `npm run repair-balances` rebuilds them and **nobody loses a hand** —
 rolling the database back would void real pots that real people won. See
 [AUDIT.md](AUDIT.md).
 
+### The real thing: restoring after a disaster
+
+Two shapes of disaster, one principle: the newest `poker-club-*.sql` file in
+`C:\poker-backups` becomes the database again, and the audit trail covers the
+gap between that file and the moment things died.
+
+**The database is lost but the machine is fine** (corruption, an accidental
+drop, a migration gone wrong):
+
+```powershell
+nssm stop NoRakeClub
+psql -U postgres -c "DROP DATABASE IF EXISTS poker_club"
+psql -U postgres -c "CREATE DATABASE poker_club"
+$newest = Get-ChildItem C:\poker-backups\poker-club-*.sql | Sort-Object Name | Select-Object -Last 1
+psql -U postgres -d poker_club -f $newest.FullName
+nssm start NoRakeClub
+```
+
+(Database name per the dev-machine hosting setup below; on a standard install
+it's `poker`.)
+
+**The whole machine is dead**: follow "Moving day" below on the replacement,
+with two changes. There is no old machine to drain or take a final backup on —
+so at the restore step, sign into OneDrive and use the newest file from the
+synced `poker-backups` folder; it is already off-site. And `backend\.env` died
+with the machine, so write a fresh one. A new `JWT_SECRET` only means everyone
+signs in again — accounts, passwords, 2FA enrollments, invites, balances, and
+history all live in the restored database.
+
+**Then reconcile the gap.** A restore rolls the club back to the moment of the
+newest backup — up to an hour of play. The audit CSVs in `C:\poker-audit` are
+newer (every 30 minutes) and also already off-site: open the most recent
+`players.csv`, compare its balances against the freshly restored club, and
+settle any real differences with admin adjustments, each carrying a note
+(`restore make-good: ...`) so the ledger explains itself. Anything that moved
+after the last audit snapshot is honestly gone — tell the table what window
+was lost and square it visibly.
+
 ## 6b. The audit books
 
 A read-only snapshot of the economy every 30 minutes, so you can see who owns
