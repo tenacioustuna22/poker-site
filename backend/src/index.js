@@ -18,7 +18,15 @@ import { pool } from './db/pool.js';
 import { TableManager } from './game/tableManager.js';
 import { attachTableSockets } from './sockets/tables.js';
 import { lapsedSeated } from './services/membership.js';
-import { loadHalt, isHalted, haltState } from './services/halt.js';
+import {
+  loadHalt,
+  isHalted,
+  haltState,
+  halt,
+  auditSilenceMs,
+  lastAudit,
+  STALE_AUDIT_REASON,
+} from './services/halt.js';
 import { log } from './log.js';
 
 const PORT = process.env.PORT || 4000;
@@ -88,6 +96,18 @@ if (isHalted()) {
 // only write the flag to the database. Without this poll the server would never
 // look, and would keep dealing on books it had already been told are wrong.
 const HALT_POLL_MS = 15000;
+
+// Nothing watched the watchman. The audit is the only thing looking for money
+// that moves outside a hand, so if its scheduled task were deleted on moving day
+// or Node were upgraded out from under it, the club would deal on with no
+// oversight and nothing would ever say so. Silence is now itself a fault:
+// grumble after two hours, and stop dealing after six, on the view that not
+// dealing beats dealing blind. Only in production — nobody runs the audit task
+// on a dev box, and halting a developer's server for it would be absurd.
+const AUDIT_GRUMBLE_MS = 2 * 60 * 60 * 1000;
+const AUDIT_HALT_MS = 6 * 60 * 60 * 1000;
+let grumbled = false;
+
 const haltPoll = setInterval(async () => {
   const was = isHalted();
   try {
@@ -95,9 +115,27 @@ const haltPoll = setInterval(async () => {
   } catch (err) {
     return log.error({ err: err.message }, 'halt poll failed');
   }
+
   if (!was && isHalted()) {
-    log.fatal({ reason: haltState().reason }, 'CLUB HALTED by the audit — dealing stopped');
+    log.fatal({ reason: haltState().reason }, 'CLUB HALTED — dealing stopped');
     io.emit('server:halted', { message: HALT_NOTICE });
+    return;
+  }
+
+  if (!PROD || isHalted()) return;
+
+  const silence = auditSilenceMs();
+  if (silence > AUDIT_HALT_MS) {
+    await halt(STALE_AUDIT_REASON);
+    io.emit('server:halted', { message: HALT_NOTICE });
+  } else if (silence > AUDIT_GRUMBLE_MS && !grumbled) {
+    grumbled = true;
+    log.error(
+      { hours: (silence / 3600000).toFixed(1), lastAudit: lastAudit() },
+      'the audit has gone quiet — the books are not being watched; check the PokerAudit task'
+    );
+  } else if (silence < AUDIT_GRUMBLE_MS) {
+    grumbled = false;
   }
 }, HALT_POLL_MS);
 haltPoll.unref?.();

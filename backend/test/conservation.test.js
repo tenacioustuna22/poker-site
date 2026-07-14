@@ -120,6 +120,95 @@ test('a halt written from outside the process is picked up by the server', async
   assert.match(halt.haltState().reason, /do not balance/);
 });
 
+const silence = (ago) =>
+  pool.query(`UPDATE system_state SET last_audit_at = now() - interval '${ago}' WHERE id`);
+
+test('the server can tell how long the books have gone unwatched', async () => {
+  await silence('3 hours');
+  await halt.loadHalt();
+  assert.ok(halt.auditSilenceMs() > 2 * 3600e3, 'three hours of silence is noticed');
+
+  await silence('1 minute');
+  await halt.loadHalt();
+  assert.ok(halt.auditSilenceMs() < 5 * 60e3, 'a fresh audit reads as fresh');
+});
+
+// A halt raised for silence has to lift itself when the audit comes back. If it
+// didn't, clearing it by hand would achieve nothing: the next poll would find
+// the same silence and stop the club again — a trap with no way out.
+test('a halt raised for silence lifts itself once the audit returns', async () => {
+  await halt.halt(halt.STALE_AUDIT_REASON);
+  await halt.loadHalt();
+  assert.equal(halt.isHalted(), true);
+  assert.equal(halt.haltedForSilence(), true, 'and it knows why it stopped');
+
+  // Exactly what a successful audit run writes.
+  await pool.query(
+    `UPDATE system_state
+        SET last_audit_at = now(),
+            halted_at = CASE WHEN reason = $1 THEN NULL ELSE halted_at END,
+            reason    = CASE WHEN reason = $1 THEN NULL ELSE reason    END
+      WHERE id`,
+    [halt.STALE_AUDIT_REASON]
+  );
+  await halt.loadHalt();
+
+  assert.equal(halt.isHalted(), false, 'the audit is back, so the club deals again');
+});
+
+// But a halt raised because money is actually missing must NOT be shrugged off
+// by the next audit run — only a repair lifts that one.
+test('a halt raised for a real imbalance survives the audit running again', async () => {
+  await halt.halt('audit found the books do not balance: circulation 500 vs supply 400');
+  await halt.loadHalt();
+  assert.equal(halt.isHalted(), true);
+
+  await pool.query(
+    `UPDATE system_state
+        SET last_audit_at = now(),
+            halted_at = CASE WHEN reason = $1 THEN NULL ELSE halted_at END,
+            reason    = CASE WHEN reason = $1 THEN NULL ELSE reason    END
+      WHERE id`,
+    [halt.STALE_AUDIT_REASON]
+  );
+  await halt.loadHalt();
+
+  assert.equal(halt.isHalted(), true, 'missing money is not forgiven by time passing');
+  assert.match(halt.haltState().reason, /do not balance/);
+});
+
+// The nastiest ordering bug in the lot. The club is stopped because the audit
+// went quiet; the audit comes back and finds money missing. If the heartbeat
+// cleared the silence-halt *after* the imbalance check, the check would have
+// declined to re-halt an already-halted club, and the club would come back to
+// life on books the same run had just proved were broken. Clear first, then
+// decide afresh.
+test('an audit that returns to find money missing leaves the club stopped', async () => {
+  await halt.halt(halt.STALE_AUDIT_REASON);
+  await halt.loadHalt();
+  assert.equal(halt.isHalted(), true, 'stopped for silence');
+
+  // Exactly the order audit-export.mjs runs in: heartbeat clears the silence
+  // halt, then the imbalance check gets a clean shot at raising its own.
+  await pool.query(
+    `UPDATE system_state
+        SET last_audit_at = now(),
+            halted_at = CASE WHEN reason = $1 THEN NULL ELSE halted_at END,
+            reason    = CASE WHEN reason = $1 THEN NULL ELSE reason    END
+      WHERE id`,
+    [halt.STALE_AUDIT_REASON]
+  );
+  await pool.query(
+    `UPDATE system_state SET halted_at = now(), reason = $1
+      WHERE id AND halted_at IS NULL`,
+    ['audit found the books do not balance: circulation 500 vs supply 400']
+  );
+  await halt.loadHalt();
+
+  assert.equal(halt.isHalted(), true, 'still stopped — now for the money, not the silence');
+  assert.match(halt.haltState().reason, /do not balance/);
+});
+
 // The whole point of the repair story: a drifted wallet is fixed by rebuilding
 // it from the ledger, not by rolling the database back and voiding real hands.
 test('a wallet can always be rebuilt from the ledger', async () => {

@@ -78,6 +78,23 @@
 .admin__seen--cold {
   color: var(--ink-dim);
 }
+.admin__stale {
+  border: 1px solid rgba(198, 160, 74, 0.5);
+  border-radius: 14px;
+  background: rgba(60, 46, 18, 0.35);
+  padding: 0.9rem 1.2rem;
+}
+.admin__staleTitle {
+  margin: 0;
+  font-weight: 700;
+  color: var(--brass, #c6a04a);
+}
+.admin__staleWhy {
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-dim);
+}
+
 .admin__halted {
   border: 1px solid rgba(217, 128, 128, 0.5);
   border-radius: 14px;

@@ -333,6 +333,18 @@ nssm start NoRakeClub`}
           </section>
         )}
 
+        {data && !data.halt && data.audit?.silentHours > 2 && (
+          <section className="admin__stale" role="alert">
+            <p className="admin__staleTitle">
+              The audit has not run for {Math.floor(data.audit.silentHours)} hours
+            </p>
+            <p className="admin__staleWhy">
+              Nothing is watching the books. Play continues for now, but the club stops itself
+              after six hours of silence. Check the <b>PokerAudit</b> scheduled task.
+            </p>
+          </section>
+        )}
+
         {data && (
           <>
             <div className="admin__supply">

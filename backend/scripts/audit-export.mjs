@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
+import { STALE_AUDIT_REASON } from '../src/services/haltReason.js';
 
 // Read-only snapshot of the whole economy, appended to CSVs that Excel reads.
 // The books only balance if every token that exists was minted by the host and
@@ -127,11 +128,31 @@ try {
   const at = new Date().toISOString();
   const econ = economy.rows[0];
 
-  // Stopping the club comes first, before a single byte is written. Excel can
-  // hold a lock on a CSV, a disk can fill, a sync can collide — and any of those
-  // would throw. If the halt lived after the writing, a broken set of books plus
-  // a locked file would mean the club kept dealing, which is the one outcome
-  // this whole file exists to prevent. Reporting can fail; the kill switch may not.
+  // Heartbeat first, and it lifts a halt that was raised *for silence* — the
+  // audit is plainly running, so the reason for that halt is gone.
+  //
+  // The order here is load-bearing. Do this second and it undoes the halt the
+  // check below is about to decline to re-raise (the club is already stopped, so
+  // the imbalance halt is a no-op), and the club would go back to dealing on
+  // books this very run had just proved were broken. Clear the old reason, then
+  // decide afresh.
+  //
+  // A halt raised by a real imbalance is untouched: only repair-balances lifts
+  // that one. Missing money is not forgiven by time passing.
+  await pool.query(
+    `UPDATE system_state
+        SET last_audit_at = now(),
+            halted_at = CASE WHEN reason = $1 THEN NULL ELSE halted_at END,
+            reason    = CASE WHEN reason = $1 THEN NULL ELSE reason    END
+      WHERE id`,
+    [STALE_AUDIT_REASON]
+  );
+
+  // Stopping the club comes before a single byte is written. Excel can hold a
+  // lock on a CSV, a disk can fill, a sync can collide — any of those throws. If
+  // the halt lived after the writing, broken books plus a locked file would mean
+  // the club kept dealing, which is the one outcome this file exists to prevent.
+  // Reporting is allowed to fail. The kill switch is not.
   if (!econ.reconciles) {
     const reason =
       `audit found the books do not balance: circulation ${Number(econ.circulation).toFixed(2)} ` +
@@ -147,7 +168,7 @@ try {
     console.log(
       rows[0]
         ? 'CLUB HALTED - no further play until `npm run repair-balances -- --fix`'
-        : '(already halted)'
+        : '(already halted for a reason of its own)'
     );
   }
 

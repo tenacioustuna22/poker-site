@@ -13,7 +13,7 @@ import {
   listInvites,
 } from '../services/admin.js';
 import { issueResetCode } from '../services/auth.js';
-import { haltState } from '../services/halt.js';
+import { haltState, lastAudit, auditSilenceMs } from '../services/halt.js';
 import { log } from '../log.js';
 
 export default function adminRoutes(manager, io) {
@@ -60,7 +60,14 @@ router.get('/overview', async (_req, res) => {
     recentAdjustments(),
     listInvites(),
   ]);
-  res.json({ players, supply: supplyTotals, adjustments, invites, halt: haltState() });
+  res.json({
+    players,
+    supply: supplyTotals,
+    adjustments,
+    invites,
+    halt: haltState(),
+    audit: { lastAt: lastAudit(), silentHours: auditSilenceMs() / 3600000 },
+  });
 });
 
 router.post('/players/:id/member', async (req, res) => {
