@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
-import { STAKE_TIERS, BUY_IN_MIN_BB, BUY_IN_MAX_BB } from '../game/tableManager.js';
+import {
+  STAKE_TIERS,
+  BUY_IN_MIN_BB,
+  BUY_IN_MAX_BB,
+  SMALL_BLIND_MIN,
+  SMALL_BLIND_MAX,
+} from '../game/tableManager.js';
 
 export default function tablesRouter(manager) {
   const router = Router();
@@ -21,6 +27,7 @@ export default function tablesRouter(manager) {
         maxBuyIn,
       })),
       buyIn: { minBb: BUY_IN_MIN_BB, maxBb: BUY_IN_MAX_BB },
+      blinds: { minSb: SMALL_BLIND_MIN, maxSb: SMALL_BLIND_MAX },
     });
   });
 

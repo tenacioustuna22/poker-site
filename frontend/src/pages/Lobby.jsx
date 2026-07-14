@@ -30,6 +30,7 @@ function CreateGameModal({ token, user, onClose }) {
   // same game as the house Medium table rather than a second opinion about it.
   const [stakes, setStakes] = useState(null);
   const [smallBlind, setSmallBlind] = useState(null);
+  const [sbDraft, setSbDraft] = useState('');
   const [minBuy, setMinBuy] = useState('');
   const [maxBuy, setMaxBuy] = useState('');
   const [custom, setCustom] = useState(false);
@@ -45,6 +46,7 @@ function CreateGameModal({ token, user, onClose }) {
         setStakes(s);
         const pick = s.tiers.find((t) => t.tier === 'Small') ?? s.tiers[0];
         setSmallBlind(pick.smallBlind);
+        setSbDraft(String(pick.smallBlind / 100));
         setMinBuy(String(pick.minBuyIn / 100));
         setMaxBuy(String(pick.maxBuyIn / 100));
       })
@@ -52,13 +54,26 @@ function CreateGameModal({ token, user, onClose }) {
   }, [token]);
 
   const tier = stakes?.tiers.find((t) => t.smallBlind === smallBlind) ?? null;
-  const bb = tier?.bigBlind ?? 0;
+  const bb = (smallBlind ?? 0) * 2;
+  const ready = stakes !== null && smallBlind !== null;
 
   function pickTier(t) {
     setSmallBlind(t.smallBlind);
+    setSbDraft(String(t.smallBlind / 100));
     setMinBuy(String(t.minBuyIn / 100));
     setMaxBuy(String(t.maxBuyIn / 100));
     setCustom(false);
+  }
+
+  // Moving the blinds moves what a stack is worth, so the buy-ins follow them to
+  // a sane depth rather than staying at numbers that meant something else.
+  function setBlinds(text) {
+    setSbDraft(text);
+    const cents = Math.round(Number(text) * 100);
+    if (!Number.isFinite(cents) || cents <= 0) return;
+    setSmallBlind(cents);
+    setMinBuy(String((cents * 2 * 50) / 100));
+    setMaxBuy(String((cents * 2 * 200) / 100));
   }
 
   async function submit(e) {
@@ -99,77 +114,98 @@ function CreateGameModal({ token, user, onClose }) {
           />
         </label>
 
-        <div className="field create__field">
-          <span className="field__label">Stakes</span>
-          <div className="tiers">
-            {(stakes?.tiers ?? []).map((t) => (
-              <button
-                key={t.tier}
-                type="button"
-                className={`tier ${smallBlind === t.smallBlind ? 'tier--on' : ''}`}
-                aria-pressed={smallBlind === t.smallBlind}
-                onClick={() => pickTier(t)}
-              >
-                <span className="tier__name">{t.tier}</span>
-                <span className="tier__blinds">
-                  {fmt(t.smallBlind)} / {fmt(t.bigBlind)}
-                </span>
-                <span className="tier__buyin">
-                  {fmt(t.minBuyIn)} – {fmt(t.maxBuyIn)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {tier && (
+        {ready && (
           <div className="field create__field">
             <div className="create__buyinHead">
-              <span className="field__label">Buy-in (tokens)</span>
+              <span className="field__label">{custom ? 'Your own stakes' : 'Stakes'}</span>
               <button
                 type="button"
                 className="create__customBtn"
-                aria-pressed={custom}
-                onClick={() => {
-                  if (custom) pickTier(tier);
-                  else setCustom(true);
-                }}
+                onClick={() => (custom ? pickTier(tier ?? stakes.tiers[0]) : setCustom(true))}
               >
-                {custom ? 'Use the standard range' : 'Set my own'}
+                {custom ? '‹ Back to the standard tiers' : 'Set my own'}
               </button>
             </div>
 
+            {/* One or the other, never both — the tiers are a shortcut past this
+                form, so leaving them up while you fill it in is just noise. */}
             {custom ? (
               <>
-                <div className="create__buyins">
-                  <input
-                    className="field__input"
-                    inputMode="decimal"
-                    value={minBuy}
-                    onChange={(e) => setMinBuy(e.target.value)}
-                    aria-label="Minimum buy-in"
-                    required
-                  />
-                  <span className="create__buyins-sep">–</span>
-                  <input
-                    className="field__input"
-                    inputMode="decimal"
-                    value={maxBuy}
-                    onChange={(e) => setMaxBuy(e.target.value)}
-                    aria-label="Maximum buy-in"
-                    required
-                  />
+                <div className="create__custom">
+                  <label className="create__customField">
+                    <span className="create__customLabel">Blinds</span>
+                    <div className="create__blinds">
+                      <input
+                        className="field__input"
+                        inputMode="decimal"
+                        value={sbDraft}
+                        onChange={(e) => setBlinds(e.target.value)}
+                        aria-label="Small blind"
+                        required
+                      />
+                      <span className="create__buyins-sep">/</span>
+                      <span className="create__bb" aria-label="Big blind">{fmt(bb)}</span>
+                    </div>
+                  </label>
+
+                  <label className="create__customField">
+                    <span className="create__customLabel">Buy-in</span>
+                    <div className="create__buyins">
+                      <input
+                        className="field__input"
+                        inputMode="decimal"
+                        value={minBuy}
+                        onChange={(e) => setMinBuy(e.target.value)}
+                        aria-label="Minimum buy-in"
+                        required
+                      />
+                      <span className="create__buyins-sep">–</span>
+                      <input
+                        className="field__input"
+                        inputMode="decimal"
+                        value={maxBuy}
+                        onChange={(e) => setMaxBuy(e.target.value)}
+                        aria-label="Maximum buy-in"
+                        required
+                      />
+                    </div>
+                  </label>
                 </div>
                 <p className="create__hint">
-                  Anywhere from {fmt(bb * stakes.buyIn.minBb)} to {fmt(bb * stakes.buyIn.maxBb)} tokens
-                  ({stakes.buyIn.minBb}–{stakes.buyIn.maxBb} big blinds).
+                  Blinds up to {fmt(stakes.blinds.maxSb)} / {fmt(stakes.blinds.maxSb * 2)}. Buy-ins from{' '}
+                  {fmt(bb * stakes.buyIn.minBb)} to {fmt(bb * stakes.buyIn.maxBb)} tokens (
+                  {stakes.buyIn.minBb}–{stakes.buyIn.maxBb} big blinds), and they follow the blinds when
+                  you change them.
                 </p>
               </>
             ) : (
-              <p className="create__hint create__hint--standard">
-                {fmt(Math.round(Number(minBuy) * 100))} – {fmt(Math.round(Number(maxBuy) * 100))}, the
-                same as the house {tier.tier} table.
-              </p>
+              <>
+                <div className="tiers">
+                  {stakes.tiers.map((t) => (
+                    <button
+                      key={t.tier}
+                      type="button"
+                      className={`tier ${smallBlind === t.smallBlind ? 'tier--on' : ''}`}
+                      aria-pressed={smallBlind === t.smallBlind}
+                      onClick={() => pickTier(t)}
+                    >
+                      <span className="tier__name">{t.tier}</span>
+                      <span className="tier__blinds">
+                        {fmt(t.smallBlind)} / {fmt(t.bigBlind)}
+                      </span>
+                      <span className="tier__buyin">
+                        {fmt(t.minBuyIn)} – {fmt(t.maxBuyIn)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {tier && (
+                  <p className="create__hint create__hint--standard">
+                    Buy in for {fmt(tier.minBuyIn)} – {fmt(tier.maxBuyIn)}, the same as the house{' '}
+                    {tier.tier} table.
+                  </p>
+                )}
+              </>
             )}
           </div>
         )}
@@ -247,7 +283,7 @@ function CreateGameModal({ token, user, onClose }) {
           <button type="button" className="chip-btn" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button className="chip-btn chip-btn--brass" type="submit" disabled={busy || !tier}>
+          <button className="chip-btn chip-btn--brass" type="submit" disabled={busy || !ready}>
             {busy ? 'Setting up…' : 'Create game'}
           </button>
         </div>

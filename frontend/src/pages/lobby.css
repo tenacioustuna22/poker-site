@@ -536,6 +536,39 @@
 .create__customBtn:hover { color: var(--ink); }
 .create__customBtn:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
+.create__custom {
+  display: grid;
+  gap: 0.6rem;
+}
+.create__customField {
+  display: grid;
+  gap: 0.25rem;
+}
+.create__customLabel {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.create__blinds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.45rem;
+  align-items: center;
+}
+.create__blinds .field__input { width: 100%; min-width: 0; }
+/* The big blind is always twice the small one, so it is shown, not asked for. */
+.create__bb {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: var(--ink-dim);
+  padding: 0.55rem 0.7rem;
+  border: 1px dashed #d9d0bc;
+  border-radius: 10px;
+  text-align: center;
+}
+
 .wallet__withdraw {
   width: 100%;
   margin-top: 0.6rem;

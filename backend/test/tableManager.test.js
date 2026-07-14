@@ -104,7 +104,8 @@ test('createTable: private games are unlisted, joinable by code, and survive res
   m.stop();
 
   await assert.rejects(m.createTable({ name: 'ab', smallBlind: 10 }), /3-40 characters/);
-  await assert.rejects(m.createTable({ name: 'Odd Stakes', smallBlind: 7 }), /offered stakes/);
+  await assert.rejects(m.createTable({ name: 'No Blinds', smallBlind: 0 }), /Blinds must be/);
+  await assert.rejects(m.createTable({ name: 'Nosebleed', smallBlind: 500 }), /Blinds must be/);
 
   const pub = await m.createTable({ name: 'Pub Game', smallBlind: 10, isPrivate: false, createdBy: alice });
   const priv = await m.createTable({ name: 'Secret Game', smallBlind: 25, isPrivate: true, createdBy: alice });
@@ -286,6 +287,29 @@ test('createTable honors a custom buy-in range and rejects a bad one', async () 
     /Buy-ins must be/
   );
   m.stop();
+});
+
+test('blinds off the tiers are allowed, but not above the top of them', async () => {
+  const m = await newManager();
+  m.stop();
+
+  // 0.07 / 0.14 — nowhere near a tier, and perfectly playable.
+  const odd = await m.createTable({ name: 'Odd Stakes', smallBlind: 7, createdBy: alice });
+  assert.equal(odd.smallBlind, 7);
+  assert.equal(odd.bigBlind, 14);
+  assert.equal(odd.minBuyIn, 700, 'buy-ins default to a sane depth off-tier');
+  assert.equal(odd.maxBuyIn, 2800);
+
+  // Buy-ins are capped in big blinds, so the blinds are capped in turn — letting
+  // them climb would lift the cap on real money along with them.
+  await assert.rejects(
+    m.createTable({ name: 'High Roller', smallBlind: 51, createdBy: alice }),
+    /Blinds must be/
+  );
+  await assert.rejects(
+    m.createTable({ name: 'Fractional', smallBlind: 7.5, createdBy: alice }),
+    /Blinds must be/
+  );
 });
 
 // The house tables and the create-a-game presets were once two separate lists,

@@ -105,30 +105,82 @@ const openModal = async (page) => {
   await page.screenshot({ path: 'screenshots/create-game.png' });
   console.log('saved create-game.png');
 
-  // Custom: the boxes appear, and the band is spelled out.
+  // Custom: the tiers get out of the way, and blinds become yours to set.
   await page.evaluate(() => document.querySelector('.create__customBtn').click());
   await waitFor(page, '.create__buyins', 3000);
+
+  const tiersGone = await page.evaluate(() => document.querySelectorAll('.tier').length === 0);
+  check('the tier cards clear out of the way in custom mode', tiersGone, 'they are still on screen');
+
+  const hasBlinds = await page.evaluate(() => Boolean(document.querySelector('.create__blinds input')));
+  check('custom lets you set the blinds, not just the buy-ins', hasBlinds);
+
   const band = await page.evaluate(() => document.querySelector('.create__hint').textContent.trim());
   check(
-    'custom states the band it will be held to',
-    /20\.00 to 300\.00/.test(band) && /20–300 big blinds/.test(band),
+    'custom states the bands it will be held to',
+    /Blinds up to 0\.50 \/ 1\.00/.test(band) && /20–300 big blinds/.test(band),
     `hint reads: ${band}`
   );
+
+  // Type an off-tier blind: the big blind follows at 2x and the buy-ins move to a
+  // sane depth rather than staying at numbers that meant something else.
+  await page.evaluate(() => {
+    const el = document.querySelector('.create__blinds input');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(el, '0.15');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await sleep(250);
+  const shape = await page.evaluate(() => ({
+    bb: document.querySelector('.create__bb').textContent.trim(),
+    min: document.querySelectorAll('.create__buyins input')[0].value,
+    max: document.querySelectorAll('.create__buyins input')[1].value,
+  }));
+  check('the big blind tracks the small one at 2x', shape.bb === '0.30', `big blind reads ${shape.bb}`);
+  check(
+    'the buy-ins follow the blinds to a sane depth',
+    shape.min === '15' && shape.max === '60',
+    `buy-ins ${shape.min} – ${shape.max} (50–200bb of 0.30 expected)`
+  );
+
   await sleep(200);
   await page.screenshot({ path: 'screenshots/create-game-custom.png' });
   console.log('saved create-game-custom.png');
 
-  // And the server actually holds that line — a stack of real dollars is refused.
-  const refused = await fetch(`${API}/api/tables`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${auth.token}` },
-    body: JSON.stringify({ name: 'Way Too Deep', smallBlind: 50, minBuyIn: 2000, maxBuyIn: 100000 }),
-  });
-  const body = await refused.json();
+  // Going back restores the tiers.
+  await page.evaluate(() => document.querySelector('.create__customBtn').click());
+  await waitFor(page, '.tier', 3000);
+  const backToTiers = await page.evaluate(() => document.querySelectorAll('.tier').length);
+  check('backing out brings the tiers back', backToTiers === 4, `${backToTiers} tiers`);
+
+  // And the server holds both lines — real dollars per buy-in, and the blinds
+  // that would smuggle them in.
+  const tryCreate = (body) =>
+    fetch(`${API}/api/tables`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${auth.token}` },
+      body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+  const deep = await tryCreate({ name: 'Way Too Deep', smallBlind: 50, minBuyIn: 2000, maxBuyIn: 100000 });
   check(
     'the server refuses a buy-in beyond the band',
-    refused.status === 400 && /Buy-ins must be/.test(body.error ?? ''),
-    `${refused.status} ${JSON.stringify(body)}`
+    deep.status === 400 && /Buy-ins must be/.test(deep.body.error ?? ''),
+    `${deep.status} ${JSON.stringify(deep.body)}`
+  );
+
+  const nosebleed = await tryCreate({ name: 'Nosebleed Stakes', smallBlind: 500 });
+  check(
+    'the server refuses blinds above the top tier',
+    nosebleed.status === 400 && /Blinds must be/.test(nosebleed.body.error ?? ''),
+    `${nosebleed.status} ${JSON.stringify(nosebleed.body)}`
+  );
+
+  const offTier = await tryCreate({ name: 'Fifteen Cent Game', smallBlind: 15 });
+  check(
+    'the server accepts an off-tier blind',
+    offTier.status === 201 && offTier.body.table?.bigBlind === 30,
+    `${offTier.status} ${JSON.stringify(offTier.body)}`
   );
 
   await browser.close();

@@ -24,6 +24,14 @@ const DEFAULT_TABLES = STAKE_TIERS;
 export const BUY_IN_MIN_BB = 20;
 export const BUY_IN_MAX_BB = 300;
 
+// Blinds a creator may set by hand, as the small blind in chip cents. The
+// ceiling is the largest tier on purpose: buy-ins are capped in big blinds, so
+// letting the blinds climb would quietly lift the cap on real money with them —
+// at 5.00/10.00 a 300bb table would take three thousand dollars to sit down at.
+// Raise this and the worst-case buy-in rises with it.
+export const SMALL_BLIND_MIN = 1;
+export const SMALL_BLIND_MAX = 50;
+
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const inviteCode = () =>
   Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
@@ -189,18 +197,23 @@ export class TableManager {
     if (trimmed.length < 3 || trimmed.length > 40) {
       throw new Error('Game name must be 3-40 characters');
     }
-    const preset = STAKE_TIERS.find((t) => t.smallBlind === smallBlind);
-    if (!preset) {
-      throw new Error('Pick one of the offered stakes');
+    const sb = Number(smallBlind);
+    if (!Number.isInteger(sb) || sb < SMALL_BLIND_MIN || sb > SMALL_BLIND_MAX) {
+      throw new Error(
+        `Blinds must be between ${SMALL_BLIND_MIN / 100}/${(SMALL_BLIND_MIN * 2) / 100} and ` +
+          `${SMALL_BLIND_MAX / 100}/${(SMALL_BLIND_MAX * 2) / 100}`
+      );
     }
-    const bigBlind = preset.bigBlind;
-    // Left alone, a game is its tier: the same blinds and the same buy-ins as
-    // the house table of that name. A creator may move the buy-ins, but only
-    // inside the band above.
+    const bigBlind = sb * 2;
+
+    // Land on a tier's blinds and say nothing else, and you get that tier: the
+    // same buy-ins as the house table of that name. Anywhere else, a sane
+    // default. Either way the buy-ins are held inside the band above.
+    const preset = STAKE_TIERS.find((t) => t.smallBlind === sb);
     const floor = bigBlind * BUY_IN_MIN_BB;
     const ceiling = bigBlind * BUY_IN_MAX_BB;
-    const min = minBuyIn == null ? preset.minBuyIn : Number(minBuyIn);
-    const max = maxBuyIn == null ? preset.maxBuyIn : Number(maxBuyIn);
+    const min = minBuyIn == null ? (preset?.minBuyIn ?? bigBlind * 50) : Number(minBuyIn);
+    const max = maxBuyIn == null ? (preset?.maxBuyIn ?? bigBlind * 200) : Number(maxBuyIn);
     if (
       !Number.isInteger(min) ||
       !Number.isInteger(max) ||
@@ -218,7 +231,7 @@ export class TableManager {
     }
     const def = {
       name: trimmed,
-      smallBlind,
+      smallBlind: sb,
       bigBlind,
       minBuyIn: min,
       maxBuyIn: max,
