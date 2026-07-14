@@ -107,6 +107,70 @@ test('resume deals nothing until players sit back in by hand', async () => {
   manager.stop();
 });
 
+async function creatorTable(tablePauseMs = 60000) {
+  const manager = new TableManager({
+    nextHandDelayMs: 25,
+    actionTimeoutMs: 5000,
+    disconnectedTimeoutMs: 5000,
+    tablePauseMs,
+  });
+  await manager.init();
+  const creator = await createUser(pool, `p_c_${Date.now() % 100000}`, '100.00');
+  const guest = await createUser(pool, `p_g_${Date.now() % 100000}`, '100.00');
+  const { id: tableId } = await manager.createTable({
+    name: 'break room',
+    smallBlind: 10,
+    isPrivate: true,
+    minBuyIn: 1000,
+    maxBuyIn: 4000,
+    createdBy: creator,
+  });
+  return { manager, tableId, creator, guest };
+}
+
+test('only the creator can pause their table, and it holds the next deal', async () => {
+  const { manager, tableId, creator, guest } = await creatorTable();
+
+  await assert.rejects(manager.pauseTable(tableId, guest), /Only the table creator/);
+  // House tables have no creator, so nobody holds this lever there.
+  const houseId = manager.listTables().find((t) => t.id !== tableId).id;
+  await assert.rejects(manager.pauseTable(houseId, creator), /Only the table creator/);
+
+  await manager.pauseTable(tableId, creator);
+  await manager.sit(tableId, creator, 'c', 0, 1000);
+  await manager.sit(tableId, guest, 'g', 1, 1000);
+  await settle();
+
+  assert.equal(manager.tables.get(tableId).hand, null, 'no new cards while on break');
+
+  // The creator resumes by hand: same rule as the club — presence is proven.
+  await manager.resumeTable(tableId, creator);
+  await settle();
+  const table = manager.tables.get(tableId);
+  assert.ok(table.seats[0].sittingOut && table.seats[1].sittingOut, 'resume sits everyone out');
+
+  await manager.sitIn(tableId, creator);
+  await manager.sitIn(tableId, guest);
+  await settle();
+  assert.ok(table.hand, 'two returners and the deal starts');
+  manager.stop();
+});
+
+test('a table pause ends on its own after the break window', async () => {
+  const { manager, tableId, creator, guest } = await creatorTable(150);
+  await manager.sit(tableId, creator, 'c', 0, 1000);
+  await manager.sit(tableId, guest, 'g', 1, 1000);
+  await manager.pauseTable(tableId, creator);
+
+  const table = manager.tables.get(tableId);
+  assert.ok(table.pausedAt, 'on break');
+
+  await settle(400);
+  assert.equal(table.pausedAt, null, 'the break ended without the creator lifting a finger');
+  assert.ok(table.seats[0].sittingOut && table.seats[1].sittingOut, 'and everyone sat out');
+  manager.stop();
+});
+
 test('the pause survives a restart until the host lifts it', async () => {
   await halt.setPaused(true);
 

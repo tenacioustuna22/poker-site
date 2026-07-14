@@ -84,31 +84,40 @@ export function attachTableSockets(io, manager) {
 
   // The dealer announces a pause and a resume in every room, so the table
   // itself says why nothing is being dealt.
+  const dealerSays = (tableId, text) => {
+    const msg = { system: true, userId: null, username: null, text, at: Date.now() };
+    pushChat(tableId, msg);
+    io.to(room(tableId)).emit('chat:message', { tableId, ...msg });
+  };
+
   manager.onPauseChanged = (on) => {
     for (const tableId of manager.tables.keys()) {
-      pushChat(tableId, {
-        system: true,
-        userId: null,
-        username: null,
-        text: on
+      dealerSays(
+        tableId,
+        on
           ? PAUSE_MSG
-          : 'The host has resumed play — hit "Deal me back in" when you\'re at your seat.',
-        at: Date.now(),
-      });
+          : 'The host has resumed play — hit "Deal me back in" when you\'re at your seat.'
+      );
     }
+  };
+
+  // The creator's own pause on their own table.
+  manager.onTablePauseChanged = (tableId, on, auto) => {
+    dealerSays(
+      tableId,
+      on
+        ? 'The host paused the table — the current hand finishes, and play is back within 3 minutes.'
+        : auto
+          ? 'Break\'s over — hit "Deal me back in" when you\'re at your seat.'
+          : 'The host resumed the table — hit "Deal me back in" when you\'re at your seat.'
+    );
   };
 
   // A voided hand is money-safe but it is not invisible: the table is told
   // plainly that the hand did not count and that nobody lost anything.
   manager.onHandVoided = (tableId) => {
     io.to(room(tableId)).emit('table:voided', { tableId, message: VOID_MSG });
-    pushChat(tableId, {
-      system: true,
-      userId: null,
-      username: null,
-      text: VOID_MSG,
-      at: Date.now(),
-    });
+    dealerSays(tableId, VOID_MSG);
   };
   // The dealer calls every pot in chat: winner, amount, and — at showdown —
   // the hand and the hole cards that made it. Fold wins reveal nothing.
@@ -222,6 +231,16 @@ export function attachTableSockets(io, manager) {
 
     handle('table:leave', async (tableId) => {
       return manager.leave(tableId, userId);
+    });
+
+    handle('table:pause', async (tableId) => {
+      await manager.pauseTable(tableId, userId);
+      return {};
+    });
+
+    handle('table:resume', async (tableId) => {
+      await manager.resumeTable(tableId, userId);
+      return {};
     });
 
     handle('table:kick', async (tableId, { userId: target }) => {

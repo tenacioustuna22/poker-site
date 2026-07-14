@@ -32,6 +32,7 @@ export class TableManager {
     emptyRoomGraceMs = 5 * 60000,
     emptyRoomSweepMs = 60000,
     afkCashOutMs = 15 * 60000,
+    tablePauseMs = 3 * 60000,
   } = {}) {
     this.actionTimeoutMs = actionTimeoutMs;
     this.disconnectedTimeoutMs = disconnectedTimeoutMs;
@@ -44,6 +45,8 @@ export class TableManager {
     this.emptyRoomGraceMs = emptyRoomGraceMs;
     this.emptyRoomSweepMs = emptyRoomSweepMs;
     this.afkCashOutMs = afkCashOutMs;
+    this.tablePauseMs = tablePauseMs;
+    this.tablePauseTimers = new Map();
     this.onAfkCashOut = null;
     this.emptySince = new Map();
     this.sweepTimer = null;
@@ -262,6 +265,8 @@ export class TableManager {
   // stopped flag keeps them from re-arming timers and dealing on.
   stop() {
     this.stopped = true;
+    for (const t of this.tablePauseTimers.values()) clearTimeout(t);
+    this.tablePauseTimers.clear();
     for (const t of this.actionTimers.values()) clearTimeout(t);
     for (const t of this.nextHandTimers.values()) clearTimeout(t);
     this.actionTimers.clear();
@@ -326,6 +331,7 @@ export class TableManager {
       isPrivate: meta?.isPrivate ?? false,
       inviteCode: meta?.isPrivate ? meta.inviteCode : null,
       isHost: meta?.createdBy != null && meta.createdBy === viewerId,
+      tablePausedUntil: table.pausedAt ? table.pausedAt + this.tablePauseMs : null,
       acting:
         clock && (phase === 'acting' || phase === 'ritOffer')
           ? {
@@ -418,6 +424,55 @@ export class TableManager {
     }
     if (byUserId === targetUserId) throw new Error('Use “Leave table” instead');
     return this.leave(tableId, targetUserId);
+  }
+
+  // A break, not an absence: the creator can hold the next deal on their own
+  // table. The live hand always finishes — the pause only stops new cards —
+  // and the room resumes on its own after a few minutes, because a host who
+  // needs longer than that should stand up like anyone else.
+  async pauseTable(tableId, userId) {
+    const table = this.#get(tableId);
+    const meta = this.meta.get(tableId);
+    if (!meta?.createdBy || meta.createdBy !== userId) {
+      throw new Error('Only the table creator can pause the table');
+    }
+    return this.#run(tableId, async () => {
+      if (table.pausedAt) throw new Error('The table is already paused');
+      table.pausedAt = Date.now();
+      const timer = setTimeout(() => {
+        this.tablePauseTimers.delete(tableId);
+        this.#run(tableId, async () => {
+          if (!table.pausedAt) return;
+          this.#endTablePause(table, true);
+          await this.#postProcess(table);
+        }).catch((err) => log.error({ tableId, err: err.message }, 'auto-resume failed'));
+      }, this.tablePauseMs);
+      this.tablePauseTimers.set(tableId, timer);
+      this.onTablePauseChanged?.(tableId, true, false);
+      await this.#postProcess(table);
+    });
+  }
+
+  async resumeTable(tableId, userId) {
+    const table = this.#get(tableId);
+    const meta = this.meta.get(tableId);
+    if (!meta?.createdBy || meta.createdBy !== userId) {
+      throw new Error('Only the table creator can resume the table');
+    }
+    return this.#run(tableId, async () => {
+      if (!table.pausedAt) throw new Error('The table is not paused');
+      this.#endTablePause(table, false);
+      await this.#postProcess(table);
+    });
+  }
+
+  // Same posture as the club-wide resume: presence is proven, not assumed.
+  #endTablePause(table, auto) {
+    clearTimeout(this.tablePauseTimers.get(table.id));
+    this.tablePauseTimers.delete(table.id);
+    table.pausedAt = null;
+    table.sitOutEveryone();
+    this.onTablePauseChanged?.(table.id, false, auto);
   }
 
   act(tableId, userId, action) {
@@ -630,13 +685,15 @@ export class TableManager {
       !this.draining &&
       !isHalted() &&
       !isPaused() &&
+      !table.pausedAt &&
       table.canStartHand() &&
       !this.nextHandTimers.has(table.id)
     ) {
       const timer = setTimeout(() => {
         this.nextHandTimers.delete(table.id);
         this.#run(table.id, async () => {
-          if (this.draining || isHalted() || isPaused() || !table.canStartHand()) return;
+          if (this.draining || isHalted() || isPaused() || table.pausedAt || !table.canStartHand())
+            return;
           table.startHand();
           await this.#postProcess(table);
         }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'startHand failed'));

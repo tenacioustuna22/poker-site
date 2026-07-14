@@ -665,6 +665,15 @@ export default function TablePage({ token, user, onUser }) {
           >
             {muted ? '🔇' : '🔊'}
           </button>
+          {st.isHost && (
+            <button
+              type="button"
+              className="tbl__mini"
+              onClick={() => send(st.tablePausedUntil ? 'table:resume' : 'table:pause', {})}
+            >
+              {st.tablePausedUntil ? 'Resume table' : 'Pause table'}
+            </button>
+          )}
           {seated && (
             <>
               <button
@@ -1077,6 +1086,13 @@ export default function TablePage({ token, user, onUser }) {
         <p className="tbl__toast tbl__toast--notice" role="status">
           The host has paused the club — the current hand finishes, and play resumes when the
           host says so. Your chips are safe, and you can leave any time.
+        </p>
+      )}
+      {st?.tablePausedUntil && !st?.paused && !notice && (
+        <p className="tbl__toast tbl__toast--notice" role="status">
+          {st.hand && st.hand.phase !== 'complete'
+            ? 'The host is pausing the table — this hand finishes, then a short break.'
+            : 'The table is on a break — back within 3 minutes, or when the host resumes. Your chips are safe, and you can leave any time.'}
         </p>
       )}
 
