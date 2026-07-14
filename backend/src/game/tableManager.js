@@ -197,9 +197,12 @@ export class TableManager {
     }
     const sb = Number(smallBlind);
     const bb = bigBlind == null ? sb * 2 : Number(bigBlind);
-    if (!Number.isInteger(sb) || !Number.isInteger(bb) || sb < 1 || bb < sb || bb > BIG_BLIND_MAX) {
+    // A zero small blind is a real structure — big blind only — and the engine
+    // posts blinds independently, so it deals fine. Only the big blind must be
+    // an actual bet, or no hand would ever have a pot to fight over.
+    if (!Number.isInteger(sb) || !Number.isInteger(bb) || sb < 0 || bb < Math.max(sb, 1) || bb > BIG_BLIND_MAX) {
       throw new Error(
-        `Blinds must be whole cents, small at or below big, big blind at most ${BIG_BLIND_MAX / 100} tokens`
+        `Blinds must be whole cents, small at or below big, big blind from 0.01 to ${BIG_BLIND_MAX / 100} tokens`
       );
     }
 
@@ -331,9 +334,18 @@ export class TableManager {
   }
 
   listTables() {
+    // The house tables anchor the top of the lobby; player-made rooms follow.
+    // Both halves read smallest stakes first, which for the house four is
+    // exactly Micro / Small / Medium / Large.
+    const isHouse = (t) => !this.meta.get(t.id)?.createdBy;
     return [...this.tables.values()]
       .filter((t) => !this.meta.get(t.id)?.isPrivate)
-      .sort((a, b) => a.smallBlind - b.smallBlind || a.id - b.id)
+      .sort(
+        (a, b) =>
+          Number(isHouse(b)) - Number(isHouse(a)) ||
+          a.smallBlind - b.smallBlind ||
+          a.id - b.id
+      )
       .map((t) => {
         const { inviteCode: _omit, ...entry } = this.#entry(t);
         return entry;

@@ -37,6 +37,28 @@ test('buy-in validation: range, taken seat, double seating', () => {
   assert.throws(() => t.sit(1, { userId: 'a', nickname: 'A', chips: 2000 }), /Already seated/);
 });
 
+// A zero small blind is "big blind only" — a real structure a creator may pick.
+// The engine posts the blinds independently, so nothing downstream may assume
+// the small blind bought anything.
+test('a zero small blind deals, prices calls correctly, and conserves chips', () => {
+  const t = makeTable({ smallBlind: 0, bigBlind: 20 });
+  seatThree(t);
+  t.startHand();
+
+  // Only the big blind bought in; the small blind seat posted nothing and owes
+  // a full call like everyone else.
+  const posted = t.hand.players.map((p) => p.contributed).sort((a, b) => a - b);
+  assert.deepEqual(posted, [0, 0, 20], 'only the big blind posted');
+  const actor = t.hand.currentActorId();
+  assert.equal(t.hand.legalActions(actor).call, 20, 'a call costs the full big blind');
+
+  playCheckdown(t);
+  assert.equal(t.hand.phase, 'complete');
+
+  const total = t.seats.filter(Boolean).reduce((s, x) => s + x.chips, 0);
+  assert.equal(total, 6000, 'chips conserved through a big-blind-only hand');
+});
+
 test('cannot start a hand with fewer than 2 eligible players', () => {
   const t = makeTable();
   t.sit(0, { userId: 'a', nickname: 'A', chips: 2000 });

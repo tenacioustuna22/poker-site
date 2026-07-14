@@ -196,6 +196,32 @@ const openModal = async (page) => {
     `${lopsided.status} ${JSON.stringify(lopsided.body)}`
   );
 
+  const bbOnly = await tryCreate({ name: 'Big Blind Only', smallBlind: 0, bigBlind: 20 });
+  check(
+    'a zero small blind is a legal game',
+    bbOnly.status === 201 && bbOnly.body.table?.smallBlind === 0,
+    `${bbOnly.status} ${JSON.stringify(bbOnly.body)}`
+  );
+
+  const noBlinds = await tryCreate({ name: 'No Blinds At All', smallBlind: 0, bigBlind: 0 });
+  check(
+    'a zero big blind is not',
+    noBlinds.status === 400 && /Blinds must be/.test(noBlinds.body.error ?? ''),
+    `${noBlinds.status} ${JSON.stringify(noBlinds.body)}`
+  );
+
+  // And the lobby keeps the house four on top, however cheap a player room is.
+  const { tables: lobby } = await fetch(`${API}/api/tables`, {
+    headers: { authorization: `Bearer ${auth.token}` },
+  }).then((r) => r.json());
+  const listedNames = lobby.map((t) => t.name);
+  const houseFour = ['Micro Stakes', 'Small Stakes', 'Medium Stakes', 'Large Stakes'];
+  check(
+    'the house tables anchor the top of the lobby',
+    houseFour.every((n, i) => listedNames[i] === n),
+    `lobby order starts: ${listedNames.slice(0, 5).join(', ')}`
+  );
+
   await browser.close();
   process.exit(failures ? 1 : 0);
 })().catch((err) => {

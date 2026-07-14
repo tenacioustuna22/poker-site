@@ -79,23 +79,19 @@ function CreateGameModal({ token, user, onClose }) {
     setCustom(false);
   }
 
-  // The blinds and the buy-ins are each the creator's own call — changing one
-  // deliberately never rewrites the other.
-  function blindInput(text, setDraft, setCents) {
-    setDraft(text);
-    const cents = Math.round(Number(text) * 100);
-    if (Number.isFinite(cents) && cents > 0) setCents(cents);
-  }
-
   async function submit(e) {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
+      // Custom mode sends exactly what is typed. An early version kept the
+      // typed text and a parsed copy separately and only committed "valid"
+      // values — so typing 0 showed 0 and quietly submitted the previous
+      // blind. What you see is what the server gets; the server judges it.
       const { table } = await createTable(token, {
         name,
-        smallBlind,
-        bigBlind,
+        smallBlind: custom ? Math.round(Number(sbDraft) * 100) : smallBlind,
+        bigBlind: custom ? Math.round(Number(bbDraft) * 100) : bigBlind,
         isPrivate,
         sevenDeuce,
         minBuyIn: Math.round(Number(minBuy) * 100),
@@ -151,7 +147,7 @@ function CreateGameModal({ token, user, onClose }) {
                         className="field__input"
                         inputMode="decimal"
                         value={sbDraft}
-                        onChange={(e) => blindInput(e.target.value, setSbDraft, setSmallBlind)}
+                        onChange={(e) => setSbDraft(e.target.value)}
                         aria-label="Small blind"
                         required
                       />
@@ -160,7 +156,7 @@ function CreateGameModal({ token, user, onClose }) {
                         className="field__input"
                         inputMode="decimal"
                         value={bbDraft}
-                        onChange={(e) => blindInput(e.target.value, setBbDraft, setBigBlind)}
+                        onChange={(e) => setBbDraft(e.target.value)}
                         aria-label="Big blind"
                         required
                       />
@@ -191,8 +187,9 @@ function CreateGameModal({ token, user, onClose }) {
                   </div>
                 </div>
                 <p className="create__hint">
-                  Any blinds up to a {fmt(stakes.blinds.maxBb)} big blind, small at or below big. Buy-ins
-                  are yours too — anything from one big blind to {fmt(stakes.buyIn.cap)} tokens.
+                  Any blinds up to a {fmt(stakes.blinds.maxBb)} big blind — small at or below big, and 0
+                  small is a legal game. Buy-ins are yours too: anything from one big blind to{' '}
+                  {fmt(stakes.buyIn.cap)} tokens.
                 </p>
               </>
             ) : (

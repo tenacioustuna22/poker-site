@@ -320,6 +320,17 @@ test('blinds are the creator\'s: any shape up to the ceiling, small at or below 
   const even = await m.createTable({ name: 'Even Blinds', smallBlind: 20, bigBlind: 20, createdBy: alice });
   assert.equal(even.bigBlind, 20, 'equal blinds are a legal, if odd, game');
 
+  // Big blind only — a zero small blind is a legal structure.
+  const bbOnly = await m.createTable({ name: 'BB Only', smallBlind: 0, bigBlind: 20, createdBy: alice });
+  assert.equal(bbOnly.smallBlind, 0);
+  assert.equal(bbOnly.bigBlind, 20);
+
+  // But the big blind must be a real bet, or no hand ever has a pot.
+  await assert.rejects(
+    m.createTable({ name: 'No Blinds At All', smallBlind: 0, createdBy: alice }),
+    /Blinds must be/
+  );
+
   // Only two hard lines: the small blind never exceeds the big one, and the big
   // blind never exceeds the ceiling.
   await assert.rejects(
@@ -337,6 +348,35 @@ test('blinds are the creator\'s: any shape up to the ceiling, small at or below 
   await assert.rejects(
     m.createTable({ name: 'Fractional', smallBlind: 7.5, createdBy: alice }),
     /Blinds must be/
+  );
+});
+
+test('the lobby lists the four house tables first, then player rooms by stakes', async () => {
+  const m = await newManager();
+  m.stop();
+  // A player room at micro stakes would sort above every house table by blinds
+  // alone — the house four must hold the top anyway.
+  await m.createTable({ name: 'Tiny Homegame', smallBlind: 1, bigBlind: 2, createdBy: alice });
+  await m.createTable({ name: 'Big Homegame', smallBlind: 50, bigBlind: 100, createdBy: alice });
+
+  // This suite seeds an extra house table of its own, so assert shape rather
+  // than exact positions: every house table above every player room, the four
+  // tiers in their canonical order, player rooms by stakes after them.
+  const names = m.listTables().map((t) => t.name);
+  const houseNames = STAKE_TIERS.map((t) => t.name);
+  assert.deepEqual(
+    names.filter((n) => houseNames.includes(n)),
+    houseNames,
+    'the four tiers keep their canonical order'
+  );
+  const firstPlayerRoom = Math.min(names.indexOf('Tiny Homegame'), names.indexOf('Big Homegame'));
+  assert.ok(
+    names.indexOf('Large Stakes') < firstPlayerRoom,
+    'every house table sits above every player room'
+  );
+  assert.ok(
+    names.indexOf('Tiny Homegame') < names.indexOf('Big Homegame'),
+    'player rooms follow, smallest stakes first'
   );
 });
 
