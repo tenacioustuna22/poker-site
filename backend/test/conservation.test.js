@@ -120,6 +120,17 @@ test('a halt written from outside the process is picked up by the server', async
   assert.match(halt.haltState().reason, /do not balance/);
 });
 
+// The kill switch must not depend on the database being reachable at the very
+// moment it is needed: the in-memory flag goes up before the durable write is
+// even attempted, so dealing stops in this process no matter what the write does.
+test('the halt takes effect before the database has answered', async () => {
+  const pending = halt.halt('memory first');
+  assert.equal(halt.isHalted(), true, 'already halted, and the write has not resolved yet');
+  await pending;
+  assert.equal(halt.isHalted(), true);
+  assert.match(halt.haltState().reason, /memory first/);
+});
+
 const silence = (ago) =>
   pool.query(`UPDATE system_state SET last_audit_at = now() - interval '${ago}' WHERE id`);
 

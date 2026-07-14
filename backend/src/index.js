@@ -185,6 +185,9 @@ const MEMBERSHIP_GRACE_MS = 6 * 60 * 60 * 1000;
 const lapseFlagged = new Set();
 const membershipTimer = setInterval(async () => {
   try {
+    // Cashing out a lapsed seat moves tokens, and nothing that moves a token
+    // runs while the books are in doubt. The grace window just stretches.
+    if (isHalted()) return;
     const lapsed = await lapsedSeated(MEMBERSHIP_GRACE_MS);
     const stillLapsed = new Set(lapsed.map((l) => `${l.table_id}:${l.user_id}`));
     for (const key of lapseFlagged) if (!stillLapsed.has(key)) lapseFlagged.delete(key);
