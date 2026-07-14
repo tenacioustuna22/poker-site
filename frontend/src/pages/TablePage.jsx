@@ -26,6 +26,21 @@ const POT_POS = [50, 24];
 const slotAt = (i, rot, n, slots) => slots[(i - rot + n) % n];
 const betPosAt = (i, rot, n, slots) => toward(slotAt(i, rot, n, slots), 0.52);
 
+// Where a seat's dealer and blind chips sit: tucked just inside the rail and
+// nudged sideways along it, so they land beside their player. Pulling them
+// straight toward the middle instead would put them on the seat's line to the
+// pot — the line the player's bet already uses, and the line that runs through
+// the pot itself at the top seat, which is how the big blind ended up sitting
+// on top of the pot total.
+const chipSpot = (slot) => {
+  const [sx, sy] = slot;
+  const vx = (sx - 50) / 47;
+  const vy = (sy - 50) / 49;
+  const len = Math.hypot(vx, vy) || 1;
+  const [x, y] = toward(slot, 0.14);
+  return [x - (vy / len) * 12, y + (vx / len) * 9];
+};
+
 function useCompact() {
   const [compact, setCompact] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches
@@ -837,10 +852,17 @@ export default function TablePage({ token, user, onUser }) {
             }
             return [...bySeat.entries()].flatMap(([seat, group]) => {
               const slot = slotFor(seat);
+              // The viewer's own corner is the crowded one — big hole cards and
+              // the hand label live there — so their chips keep the deeper tuck
+              // toward the middle, clear of both.
               const atBottom = slot[1] > 90;
-              const [dx, dy] = toward(slot, atBottom ? 0.5 : 0.38);
+              const [dx, dy] = atBottom ? toward(slot, 0.5) : chipSpot(slot);
               return group.map((c, gi) => {
-                const fan = (gi - (group.length - 1) / 2) * 1.6;
+                // Heads-up the button is also the small blind, so two chips share
+                // a seat. They spread by a share of the table's width, which on a
+                // phone is a few pixels — nowhere near a chip — so the button hid
+                // behind the blind until this widened for the portrait felt.
+                const fan = (gi - (group.length - 1) / 2) * (compact ? 6.5 : 1.6);
                 return (
                   <span
                     key={c.label}
