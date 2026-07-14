@@ -87,7 +87,7 @@ would drift from what was bought in, and this goes red.
 
 | File | Shape | Why |
 |---|---|---|
-| `balances_history.csv` | **append-only**, one row per player per snapshot | The restore source, and how you find *who* moved. |
+| `balances_history.csv` | **append-only**, one row per player per snapshot | The restore source, and how you find *who* moved. Carries `wallet`, `chips_in_play`, `total_tokens`, `is_member`, and `table_lifetime` (lifetime poker P&L) so both ownership and earnings can be graphed over time. |
 | `economy_history.csv` | **append-only**, one row per snapshot | Circulation over time, plus the balance check. |
 | `players.csv` | rewritten each run | Current per-player metrics. |
 | `ledger_export.csv` | rewritten each run | Every transaction, usernames resolved. |
@@ -182,6 +182,49 @@ moves. On the Economy sheet:
 
 If that goes negative, the club owes more than it holds.
 
+### The graphs
+
+All of these live on one sheet (e.g. `books_balance`) so the state of the club
+is a single glance. Build the charts *from the query tables* — a chart anchored
+to a table grows with it, so new snapshots flow into every graph on refresh.
+
+**Per-player charts come from a PivotChart on the History table:**
+
+1. Click inside the History table → **Insert → PivotChart** → *Existing
+   Worksheet* → pick a cell on the graphs sheet.
+2. **Axis** = `snapshot_at`, **Legend** = `username`, **Values** = Sum of
+   `total_tokens` → chart type **Line**. That's *what each player owns, over
+   time*.
+3. Repeat with **Values** = Sum of `table_lifetime` for *what each player has
+   won or lost at the tables, over time* — earnings without deposits muddying
+   them.
+4. In **PivotTable Options → Data**, tick **Refresh data when opening the
+   file** — pivots cache their data and do *not* follow the query refresh on
+   their own. **Data → Refresh All** updates everything at once while the file
+   is open.
+
+The legend filter (the funnel on the chart) ticks players on and off — useful
+once the roster outgrows a readable line chart.
+
+**Club-wide charts are plain line charts on the Economy table:**
+
+- **Chips on the felt over time** — select the `snapshot_at` and
+  `chips_on_tables` columns (Ctrl-click the second) → **Insert → Line**.
+- **Net money in over time** — deposits minus withdrawals is `minted −
+  redeemed`. Type a header `net_deposited` in the first empty cell to the right
+  of the Economy table, and `=[@minted]-[@redeemed]` in the cell below; the
+  table adopts the column and fills it on every refresh. Chart it against
+  `snapshot_at` like the others.
+- Worth having too: `snapshot_at` vs `wallets` and `chips_on_tables` as a
+  **stacked area** — the two stack to `circulation`, so one picture shows the
+  economy's size *and* how much of it is sitting in play; and
+  `membership_revenue` over time, which is the club's actual income line.
+
+Solvency over time needs a number no export can know — the BTC reserve — so if
+you want that graphed, keep a small hand-typed table of `date, reserve (USD)`
+on the graphs sheet and chart it against `circulation`. The gap between the two
+lines is the surplus.
+
 ### Gotchas
 
 - **"External Data Connections have been disabled"** — Excel shows this banner
@@ -191,7 +234,14 @@ If that goes negative, the club owes more than it holds.
   on its own 30 minutes later.)
 - **New columns don't appear automatically.** Power Query pins the column count
   when you first import a file. If a future change adds a column, re-import
-  that one query. New *rows* always flow through untouched.
+  that one query — or, without losing anything built on the table: **Data →
+  Queries & Connections** → double-click the query → click the **Source** step
+  → in the formula bar change `Columns=6` to the new count → **Close & Load**.
+  New *rows* always flow through untouched.
+  (This already applies once: `table_lifetime` was added to
+  `balances_history.csv`, so the **History** query needs that one-time bump
+  from 6 to 7 columns. Rows from before the change are blank in that column —
+  the earnings lines simply start the day the column did.)
 
 ---
 

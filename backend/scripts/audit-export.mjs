@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
 import { STALE_AUDIT_REASON } from '../src/services/haltReason.js';
@@ -112,7 +112,23 @@ const toRow = (cols, row) => cols.map((c) => cell(row[c])).join(',');
 
 function append(file, cols, rows) {
   const path = join(OUT_DIR, file);
-  if (!existsSync(path)) writeFileSync(path, `${cols.join(',')}\n`);
+  const header = cols.join(',');
+  if (!existsSync(path)) {
+    writeFileSync(path, `${header}\n`);
+  } else {
+    // The history files are append-only, so a new column can't just change the
+    // header — the old rows would be narrower than it claims. Widen in place:
+    // new header, old rows padded with empty cells. Only appending columns is
+    // supported; anything else is a rewrite of history and refuses.
+    const lines = readFileSync(path, 'utf8').split('\n');
+    if (lines[0] !== header) {
+      if (!header.startsWith(`${lines[0]},`)) {
+        throw new Error(`${file} has header "${lines[0]}" which cannot be widened to "${header}"`);
+      }
+      const pad = ','.repeat(cols.length - lines[0].split(',').length);
+      writeFileSync(path, lines.map((l, i) => (i === 0 ? header : l && l + pad)).join('\n'));
+    }
+  }
   if (rows.length) appendFileSync(path, `${rows.map((r) => toRow(cols, r)).join('\n')}\n`);
 }
 
@@ -185,7 +201,7 @@ try {
 
   append(
     'balances_history.csv',
-    ['snapshot_at', 'username', 'wallet', 'chips_in_play', 'total_tokens', 'is_member'],
+    ['snapshot_at', 'username', 'wallet', 'chips_in_play', 'total_tokens', 'is_member', 'table_lifetime'],
     players.rows.map((p) => ({ ...p, snapshot_at: at }))
   );
 

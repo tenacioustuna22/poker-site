@@ -2,6 +2,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setupTestDb, createUser } from './helpers/testDb.js';
@@ -158,6 +159,51 @@ test('offsetting drift between two players still halts the club', async () => {
   // Clean up the drift so later tests start from balanced books.
   await pool.query(`UPDATE users SET token_balance = token_balance - 100 WHERE id = $1`, [a]);
   await pool.query(`UPDATE users SET token_balance = token_balance + 100 WHERE id = $1`, [b]);
+});
+
+// The history CSVs are append-only, so adding a column means the export finds a
+// file whose header is narrower than the one it writes. It must widen the old
+// rows in place — losing them would erase the audit trail, and leaving them
+// narrow would shear every Excel import one cell to the left.
+test('the export widens an old-format balances history instead of corrupting it', async () => {
+  const dir = join(tmpdir(), `audit-widen-${Date.now()}`);
+  mkdirSync(dir, { recursive: true });
+  const oldRow = '2026-01-01T00:00:00.000Z,old_player,50.00,0.00,50.00,true';
+  writeFileSync(
+    join(dir, 'balances_history.csv'),
+    `snapshot_at,username,wallet,chips_in_play,total_tokens,is_member\n${oldRow}\n`
+  );
+
+  await run(process.execPath, ['scripts/audit-export.mjs'], {
+    env: { ...process.env, AUDIT_DIR: dir },
+  }).catch((err) => err); // other tests may leave the books unbalanced; the CSVs are written either way
+
+  const lines = readFileSync(join(dir, 'balances_history.csv'), 'utf8').trim().split('\n');
+  assert.equal(
+    lines[0],
+    'snapshot_at,username,wallet,chips_in_play,total_tokens,is_member,table_lifetime'
+  );
+  assert.equal(lines[1], `${oldRow},`, 'the old row survives, padded to the new width');
+  const width = lines[0].split(',').length;
+  for (const line of lines.slice(1)) {
+    assert.equal(line.split(',').length, width, `every row is ${width} cells wide: ${line}`);
+  }
+});
+
+// A history whose header cannot be reconciled must stop the export, not be
+// silently rewritten — that file is the audit trail.
+test('the export refuses a history header it cannot widen', async () => {
+  const dir = join(tmpdir(), `audit-strange-${Date.now()}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'balances_history.csv'), 'something,else,entirely\nrow,row,row\n');
+
+  const out = await run(process.execPath, ['scripts/audit-export.mjs'], {
+    env: { ...process.env, AUDIT_DIR: dir },
+  }).catch((err) => err);
+
+  assert.match(String(out.stderr), /cannot be widened/);
+  const kept = readFileSync(join(dir, 'balances_history.csv'), 'utf8');
+  assert.equal(kept, 'something,else,entirely\nrow,row,row\n', 'the strange file is left untouched');
 });
 
 // The kill switch must not depend on the database being reachable at the very
