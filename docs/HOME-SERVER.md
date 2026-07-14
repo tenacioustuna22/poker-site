@@ -221,6 +221,27 @@ settle any real differences with admin adjustments, each carrying a note
 after the last audit snapshot is honestly gone — tell the table what window
 was lost and square it visibly.
 
+### Launch reset: zeroing the economy, keeping the people
+
+For the line between test money and real money (e.g. after a demo day), the
+club can start its books from zero without anyone losing their account:
+
+```powershell
+nssm stop NoRakeClub
+cd C:\poker\backend
+npm run economy-zero                                    # dry run: shows what would burn
+npm run economy-zero -- --erase poker_club              # the real thing
+nssm start NoRakeClub
+```
+
+It erases the ledger, every balance, all hand history, and all membership
+terms; it keeps every login, password, 2FA enrollment, ban, and player note.
+It cannot fire by accident: the default run is a dry run, the erase flag must
+name the database it is pointed at, it refuses while the server is listening,
+and it takes its own `pre-zero-*.sql` backup first (into `C:\poker-backups`)
+and refuses to proceed if that fails. This is a launch-day tool, not a repair
+tool — drifted wallets want `npm run repair-balances`.
+
 ## 6b. The audit books
 
 A read-only snapshot of the economy every 30 minutes, so you can see who owns

@@ -10,7 +10,8 @@
     "test": "node --test",
     "smoke": "node scripts/smoke.mjs",
     "audit": "node scripts/audit-export.mjs",
-    "repair-balances": "node scripts/repair-balances.mjs"
+    "repair-balances": "node scripts/repair-balances.mjs",
+    "economy-zero": "node scripts/economy-zero.mjs"
   },
   "keywords": [],
   "author": "",
