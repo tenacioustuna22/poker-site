@@ -29,7 +29,7 @@ async function phonePage(context, token) {
   const page = await context.newPage();
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.goto(APP, { waitUntil: 'domcontentloaded' });
-  if (token) await page.evaluate((t) => localStorage.setItem('token', t), token);
+  if (token) await page.evaluate((t) => sessionStorage.setItem('token', t), token);
   return page;
 }
 
@@ -71,7 +71,7 @@ async function sit(page, name) {
   const b = await (await browser.createBrowserContext()).newPage();
   await b.setViewport({ width: 1280, height: 800 });
   await b.goto(APP, { waitUntil: 'domcontentloaded' });
-  await b.evaluate((t) => localStorage.setItem('token', t), authB.token);
+  await b.evaluate((t) => sessionStorage.setItem('token', t), authB.token);
 
   await a.goto(`${APP}/table/1`, { waitUntil: 'domcontentloaded' });
   await b.goto(`${APP}/table/1`, { waitUntil: 'domcontentloaded' });

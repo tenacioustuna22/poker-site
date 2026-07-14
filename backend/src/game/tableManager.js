@@ -600,7 +600,10 @@ export class TableManager {
   // only when cards were shown — what they had.
   #winSummary(table) {
     const { result } = table.hand;
-    const nick = (id) => table.seats.find((s) => s?.userId === id)?.nickname ?? 'Player';
+    const nick = (id) =>
+      table.seats.find((s) => s?.userId === id)?.nickname ??
+      table.hand.nicknames?.get(id) ??
+      'Player';
     const shown = new Map((result.showdown ?? []).map((s) => [s.playerId, s.hole]));
     return {
       reason: result.reason,

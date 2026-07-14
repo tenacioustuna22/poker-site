@@ -263,6 +263,12 @@ export class Table {
       sevenDeuce: this.sevenDeuce,
     });
 
+    // Who was dealt in, by name — the winner may leave their seat before the
+    // result is announced, and the announcement should still know who they were.
+    this.hand.nicknames = new Map(
+      eligible.map((i) => [this.seats[i].userId, this.seats[i].nickname])
+    );
+
     // What the hand is holding when it starts. Nothing can add to or take from
     // these players until it ends — topping up mid-hand is refused and leaving
     // is deferred to the boundary — so the same total must come back out. If it

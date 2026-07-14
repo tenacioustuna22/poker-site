@@ -402,6 +402,7 @@
 }
 
 @media (max-width: 720px) {
+  .admin__bar { flex-wrap: wrap; }
   .admin__supply { grid-template-columns: 1fr; gap: 0.5rem; }
   .admin__grid--head { display: none; }
   .admin__grid:not(.admin__grid--feed) {
