@@ -210,6 +210,13 @@ const openModal = async (page) => {
     `${noBlinds.status} ${JSON.stringify(noBlinds.body)}`
   );
 
+  const negative = await tryCreate({ name: 'Negative Blind', smallBlind: -5, bigBlind: 20 });
+  check(
+    'a negative blind is refused, not defaulted',
+    negative.status === 400 && /Blinds must be/.test(negative.body.error ?? ''),
+    `${negative.status} ${JSON.stringify(negative.body)}`
+  );
+
   // And the lobby keeps the house four on top, however cheap a player room is.
   const { tables: lobby } = await fetch(`${API}/api/tables`, {
     headers: { authorization: `Bearer ${auth.token}` },

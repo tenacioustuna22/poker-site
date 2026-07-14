@@ -349,6 +349,18 @@ test('blinds are the creator\'s: any shape up to the ceiling, small at or below 
     m.createTable({ name: 'Fractional', smallBlind: 7.5, createdBy: alice }),
     /Blinds must be/
   );
+  await assert.rejects(
+    m.createTable({ name: 'Negative Small', smallBlind: -5, bigBlind: 20, createdBy: alice }),
+    /Blinds must be/
+  );
+  await assert.rejects(
+    m.createTable({ name: 'Negative Big', smallBlind: 0, bigBlind: -20, createdBy: alice }),
+    /Blinds must be/
+  );
+  await assert.rejects(
+    m.createTable({ name: 'Negative Buy-in', smallBlind: 10, minBuyIn: -400, maxBuyIn: 4000, createdBy: alice }),
+    /Buy-ins must be/
+  );
 });
 
 test('the lobby lists the four house tables first, then player rooms by stakes', async () => {
