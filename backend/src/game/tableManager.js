@@ -5,15 +5,24 @@ import * as store from '../db/tableStore.js';
 import { halt, isHalted, isPaused } from '../services/halt.js';
 import { log } from '../log.js';
 
-const DEFAULT_TABLES = [
-  { name: 'Micro Stakes', smallBlind: 5, bigBlind: 10, minBuyIn: 500, maxBuyIn: 2000 },
-  { name: 'Small Stakes', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
-  { name: 'Medium Stakes', smallBlind: 25, bigBlind: 50, minBuyIn: 1000, maxBuyIn: 4000 },
-  { name: 'Large Stakes', smallBlind: 50, bigBlind: 100, minBuyIn: 2000, maxBuyIn: 8000 },
+// The four tiers, in chip cents. These are both the house tables and the
+// presets offered when a player opens their own game, so "Medium" means the
+// same thing wherever you meet it — the two used to be defined separately and
+// had already drifted apart.
+export const STAKE_TIERS = [
+  { tier: 'Micro', name: 'Micro Stakes', smallBlind: 5, bigBlind: 10, minBuyIn: 500, maxBuyIn: 2000 },
+  { tier: 'Small', name: 'Small Stakes', smallBlind: 10, bigBlind: 20, minBuyIn: 1000, maxBuyIn: 4000 },
+  { tier: 'Medium', name: 'Medium Stakes', smallBlind: 25, bigBlind: 50, minBuyIn: 1000, maxBuyIn: 4000 },
+  { tier: 'Large', name: 'Large Stakes', smallBlind: 50, bigBlind: 100, minBuyIn: 2000, maxBuyIn: 8000 },
 ];
 
-// Stakes a player can open a game at, in chip cents (small blind).
-const STAKE_PRESETS = [5, 10, 25, 50];
+const DEFAULT_TABLES = STAKE_TIERS;
+
+// How far a creator may stray from a tier's buy-ins, in big blinds. Short
+// enough to play, deep enough to matter, and capped so nobody can quietly open
+// a table where one buy-in is a few hundred real dollars.
+export const BUY_IN_MIN_BB = 20;
+export const BUY_IN_MAX_BB = 300;
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const inviteCode = () =>
@@ -180,23 +189,27 @@ export class TableManager {
     if (trimmed.length < 3 || trimmed.length > 40) {
       throw new Error('Game name must be 3-40 characters');
     }
-    if (!STAKE_PRESETS.includes(smallBlind)) {
+    const preset = STAKE_TIERS.find((t) => t.smallBlind === smallBlind);
+    if (!preset) {
       throw new Error('Pick one of the offered stakes');
     }
-    const bigBlind = smallBlind * 2;
-    // The creator picks the buy-in range (in chip cents); 10–1000 big blinds
-    // keeps a table from being unplayably short or absurdly deep.
-    const min = minBuyIn == null ? bigBlind * 50 : Number(minBuyIn);
-    const max = maxBuyIn == null ? bigBlind * 200 : Number(maxBuyIn);
+    const bigBlind = preset.bigBlind;
+    // Left alone, a game is its tier: the same blinds and the same buy-ins as
+    // the house table of that name. A creator may move the buy-ins, but only
+    // inside the band above.
+    const floor = bigBlind * BUY_IN_MIN_BB;
+    const ceiling = bigBlind * BUY_IN_MAX_BB;
+    const min = minBuyIn == null ? preset.minBuyIn : Number(minBuyIn);
+    const max = maxBuyIn == null ? preset.maxBuyIn : Number(maxBuyIn);
     if (
       !Number.isInteger(min) ||
       !Number.isInteger(max) ||
-      min < bigBlind * 10 ||
-      max > bigBlind * 1000 ||
+      min < floor ||
+      max > ceiling ||
       max < min
     ) {
       throw new Error(
-        `Buy-ins must be between ${(bigBlind * 10) / 100} and ${(bigBlind * 1000) / 100} tokens, with min at or below max`
+        `Buy-ins must be between ${floor / 100} and ${ceiling / 100} tokens, with min at or below max`
       );
     }
     const seats = maxSeats == null ? 8 : Number(maxSeats);

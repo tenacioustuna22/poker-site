@@ -471,6 +471,70 @@
   color: var(--ink-dim);
   margin: 0.45rem 0 0;
 }
+.create__hint--standard { margin-top: 0.2rem; }
+
+/* Stake tiers: a card says what the game is before you make it — the name, the
+   blinds, and what it costs to sit down. */
+.tiers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+.tier {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #d9d0bc;
+  border-radius: 12px;
+  background: #fbf8f1;
+  cursor: pointer;
+  transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
+}
+.tier:hover { border-color: var(--brass); }
+.tier:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.tier--on {
+  border-color: var(--brass);
+  background: linear-gradient(180deg, #f6f1e4, #efe8d6);
+  box-shadow: 0 0 0 1px var(--brass) inset;
+}
+.tier__name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+.tier__blinds {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--ink);
+}
+.tier__buyin {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+}
+
+.create__buyinHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.create__customBtn {
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #8a6d1f;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dotted rgba(138, 109, 31, 0.6);
+  padding: 0 0 1px;
+  cursor: pointer;
+}
+.create__customBtn:hover { color: var(--ink); }
+.create__customBtn:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
 .wallet__withdraw {
   width: 100%;

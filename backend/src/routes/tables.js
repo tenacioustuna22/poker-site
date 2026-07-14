@@ -1,11 +1,27 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
+import { STAKE_TIERS, BUY_IN_MIN_BB, BUY_IN_MAX_BB } from '../game/tableManager.js';
 
 export default function tablesRouter(manager) {
   const router = Router();
 
   router.get('/', requireAuth, (_req, res) => {
     res.json({ tables: manager.listTables() });
+  });
+
+  // The create form asks the server what the tiers are rather than keeping its
+  // own copy, which is how the house tables and the presets drifted apart.
+  router.get('/stakes', requireAuth, (_req, res) => {
+    res.json({
+      tiers: STAKE_TIERS.map(({ tier, smallBlind, bigBlind, minBuyIn, maxBuyIn }) => ({
+        tier,
+        smallBlind,
+        bigBlind,
+        minBuyIn,
+        maxBuyIn,
+      })),
+      buyIn: { minBb: BUY_IN_MIN_BB, maxBb: BUY_IN_MAX_BB },
+    });
   });
 
   router.post('/', requireAuth, async (req, res) => {

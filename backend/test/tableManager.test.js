@@ -4,6 +4,7 @@ import { setupTestDb, createUser, getBalance, getSeat } from './helpers/testDb.j
 
 let pool;
 let TableManager;
+let STAKE_TIERS;
 let alice;
 let bob;
 let tableId;
@@ -27,7 +28,7 @@ async function until(fn, timeout = 2000) {
 
 before(async () => {
   pool = await setupTestDb('poker_test_manager');
-  ({ TableManager } = await import('../src/game/tableManager.js'));
+  ({ TableManager, STAKE_TIERS } = await import('../src/game/tableManager.js'));
   alice = await createUser(pool, 'alice', '50.00');
   bob = await createUser(pool, 'bob', '50.00');
   const { rows } = await pool.query(
@@ -111,9 +112,10 @@ test('createTable: private games are unlisted, joinable by code, and survive res
   assert.equal(pub.inviteCode, null);
   assert.equal(priv.isPrivate, true);
   assert.match(priv.inviteCode, /^[A-Z2-9]{6}$/);
+  // Named a stake and left alone, the game is that tier: the Medium buy-ins.
   assert.equal(priv.bigBlind, 50);
-  assert.equal(priv.minBuyIn, 2500);
-  assert.equal(priv.maxBuyIn, 10000);
+  assert.equal(priv.minBuyIn, 1000);
+  assert.equal(priv.maxBuyIn, 4000);
 
   const listed = m.listTables();
   assert.ok(listed.some((t) => t.id === pub.id));
@@ -259,23 +261,52 @@ test('the +15s button is locked out until the final seconds of the clock', async
 
 test('createTable honors a custom buy-in range and rejects a bad one', async () => {
   const m = await newManager();
+  // 0.10/0.20: the band is 20–300 big blinds, so 4.00–60.00 tokens.
   const t = await m.createTable({
     name: 'Deep Game',
     smallBlind: 10,
     minBuyIn: 4000,
-    maxBuyIn: 10000,
+    maxBuyIn: 6000,
     createdBy: alice,
   });
   assert.equal(t.minBuyIn, 4000);
-  assert.equal(t.maxBuyIn, 10000);
+  assert.equal(t.maxBuyIn, 6000);
   await assert.rejects(
     m.createTable({ name: 'Too Short', smallBlind: 10, minBuyIn: 100, maxBuyIn: 4000, createdBy: alice }),
+    /Buy-ins must be/
+  );
+  // Tokens are dollars, and anyone can open a game: nobody gets to quietly
+  // spin up a table where a single buy-in is hundreds of real dollars.
+  await assert.rejects(
+    m.createTable({ name: 'Too Deep', smallBlind: 10, minBuyIn: 4000, maxBuyIn: 100000, createdBy: alice }),
     /Buy-ins must be/
   );
   await assert.rejects(
     m.createTable({ name: 'Backwards', smallBlind: 10, minBuyIn: 4000, maxBuyIn: 2000, createdBy: alice }),
     /Buy-ins must be/
   );
+  m.stop();
+});
+
+// The house tables and the create-a-game presets were once two separate lists,
+// and they had already drifted: a self-made "Medium" was 50–200bb deep while the
+// house Medium was 20–80bb. One list now, and this keeps it that way.
+test('a game left on its tier is the house table of that name', async () => {
+  const m = await newManager();
+  for (const tier of STAKE_TIERS) {
+    const house = m.listTables().find((t) => t.name === tier.name);
+    assert.ok(house, `no house ${tier.name} table`);
+
+    const mine = await m.createTable({
+      name: `${tier.tier} of my own`,
+      smallBlind: tier.smallBlind,
+      createdBy: alice,
+    });
+    assert.equal(mine.smallBlind, house.smallBlind, `${tier.tier} small blind`);
+    assert.equal(mine.bigBlind, house.bigBlind, `${tier.tier} big blind`);
+    assert.equal(mine.minBuyIn, house.minBuyIn, `${tier.tier} minimum buy-in`);
+    assert.equal(mine.maxBuyIn, house.maxBuyIn, `${tier.tier} maximum buy-in`);
+  }
   m.stop();
 });
 

@@ -26,6 +26,8 @@ export const getMe = (token) => request('/api/users/me', { token });
 
 export const getTables = (token) => request('/api/tables', { token });
 
+export const getStakes = (token) => request('/api/tables/stakes', { token });
+
 export const getStats = (token) => request('/api/users/me/stats', { token });
 
 export const getHands = (token) => request('/api/users/me/hands', { token });
