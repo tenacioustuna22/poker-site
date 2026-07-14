@@ -633,9 +633,19 @@ export default function TablePage({ token, user, onUser }) {
     ? Math.max(0, Math.min(hand.currentBet - me.streetContributed, me.stack))
     : 0;
 
-  // Everything the preset buttons need to price a raise. The pot already counts
-  // the chips bet on this street, which is what makes the pot-sized raise work
-  // out to "call, then raise by what's then in the middle".
+  // The engine's pot is everything contributed all hand, including the chips
+  // still sitting in front of players on this street — and those are drawn on
+  // the felt as well, so showing the raw total counted them twice and made the
+  // pot read far bigger than it was. The number in the middle is what has been
+  // swept in; the bets join it when the street ends, which is exactly what the
+  // chip-sweep animation already showed. Once the hand is over there are no
+  // bets left in front, so the middle is the whole pot.
+  const streetOut = hand ? hand.players.reduce((sum, p) => sum + p.streetContributed, 0) : 0;
+  const potInMiddle = hand ? (handRunning ? hand.pot - streetOut : hand.pot) : 0;
+
+  // Everything the preset buttons need to price a raise. Sizing works off the
+  // true total — the pot as it will stand once these bets are collected — which
+  // is what makes a pot-sized raise "call, then raise by what's then in there".
   const raiseState = legal?.raise
     ? {
         pot: hand.pot,
@@ -762,7 +772,7 @@ export default function TablePage({ token, user, onUser }) {
             <>
               <div className={`oval__pot ${hand.ritTwice ? 'oval__pot--high' : ''}`}>
                 <span className="oval__pot-label">Pot</span>
-                <span className="oval__pot-amount">{fmt(hand.pot)}</span>
+                <span className="oval__pot-amount">{fmt(potInMiddle)}</span>
               </div>
               {!hand.ritTwice && (
                 <div className="oval__board">
@@ -1155,6 +1165,19 @@ export default function TablePage({ token, user, onUser }) {
               <button type="button" className="act act--ghost" onClick={() => setSizing(false)}>
                 ‹ Back
               </button>
+              {/* Changing your mind about raising shouldn't cost you a trip back
+                  to the dock — but it does put chips in, so it lives down here
+                  with the other button that commits, never up among the sizes. */}
+              {legal.call && (
+                <button
+                  type="button"
+                  className="act act--flat"
+                  disabled={busy}
+                  onClick={() => act({ type: 'call' })}
+                >
+                  Call {fmt(legal.call)}
+                </button>
+              )}
               <button
                 type="button"
                 className="act act--brass"

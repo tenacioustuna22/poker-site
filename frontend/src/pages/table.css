@@ -879,14 +879,22 @@
   box-shadow: 0 0 0 3px rgba(184, 145, 47, 0.18);
 }
 
+/* The row holds the clock, Back, Call when there is one, and the raise — which
+   takes whatever space is left over. */
 .sizer__confirm {
-  display: grid;
-  grid-template-columns: auto auto 1fr;
-  align-items: center;
+  display: flex;
+  align-items: stretch;
   gap: 0.5rem;
 }
-.sizer__confirm .act { padding: 0.85rem 1.1rem; }
-.sizer__confirm .dock__clock { padding: 0.7rem 0.5rem; min-width: 2.9rem; }
+.sizer__confirm .act { flex: none; padding: 0.85rem 1.1rem; white-space: nowrap; }
+.sizer__confirm .act--brass { flex: 1; min-width: 0; }
+.sizer__confirm .dock__clock {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0 0.5rem;
+  min-width: 2.9rem;
+}
 .sizer__confirm .act--ghost {
   color: var(--sage);
   border-color: rgba(146, 158, 178, 0.35);

@@ -97,8 +97,9 @@ const check = (label, ok, detail = '') => {
   if (!live) throw new Error('nobody ever got the action');
   console.log(`${name} is on the clock`);
 
-  // The blinds are 0.10/0.20 heads-up, so preflop the button owes 0.10 into a
-  // 0.30 pot: a pot-sized raise is 0.60, and half pot is the 0.40 minimum.
+  // PREFLOP — the button faces the 0.20 big blind, so this is the multiplier
+  // menu: 2x is the minimum raise (the club doubles the current bet), 3x and 4x
+  // step up from there.
   await live.bringToFront();
   const raiseLabel = await text(live, '.dock__actions .act--brass');
   check('the dock offers a single Raise button', raiseLabel === 'Raise', `saw "${raiseLabel}"`);
@@ -106,21 +107,65 @@ const check = (label, ok, detail = '') => {
   await live.evaluate(() => document.querySelector('.dock__actions .act--brass').click());
   await waitFor(live, '.sizer', 4000);
 
+  // The action clock is real and short, so the panel can close under us if this
+  // script dawdles. Reopen it rather than reporting a layout failure that isn't.
+  const ensureSizer = async (page) => {
+    if (await page.$('.sizer')) return true;
+    if (!(await page.$('.dock__actions .act--brass'))) return false; // turn is gone
+    await page.evaluate(() => document.querySelector('.dock__actions .act--brass').click());
+    await waitFor(page, '.sizer', 4000);
+    return true;
+  };
+
+  // Phone width, still facing a bet — the busiest the action row ever gets:
+  // clock, Back, Call and Raise all on one line. Checked first, while there is
+  // plenty of clock left.
+  await live.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await sleep(500);
+  if (await ensureSizer(live)) {
+    const overflows = await live.evaluate(() => {
+      const row = document.querySelector('.sizer__confirm');
+      return row.scrollWidth > row.clientWidth + 1;
+    });
+    check('the action row fits on a phone with a Call in it', !overflows, 'the buttons overflow their row');
+    await live.screenshot({ path: 'screenshots/bet-sizing-mobile.png' });
+    console.log('saved bet-sizing-mobile.png');
+  } else {
+    check('the action row fits on a phone with a Call in it', false, 'lost the turn before checking');
+  }
+  await live.setViewport({ width: 1600, height: 900 });
+  await sleep(300);
+  await ensureSizer(live);
+
   const opened = await text(live, '.sizer__confirm .act--brass');
-  check('sizing opens at the minimum raise', opened === 'Raise to 0.40', `saw "${opened}"`);
+  check('sizing opens on 2x, the minimum raise', opened === 'Raise to 0.40', `saw "${opened}"`);
   const sliderAtLeft = await live.evaluate(() => {
     const s = document.querySelector('.sizer .dock__slider');
     return s.value === s.min;
   });
   check('the slider starts hard left', sliderAtLeft);
 
+  const twoXOn = await live.evaluate(
+    () => document.querySelector('.sizer__preset--on')?.textContent.trim() ?? null
+  );
+  check('2x is the preset lit up on open', twoXOn === '2x', `lit: ${twoXOn}`);
+
+  const callInMenu = await live.evaluate(() =>
+    [...document.querySelectorAll('.sizer__confirm .act')].map((x) => x.textContent.trim())
+  );
+  check(
+    'the menu carries a Call, so changing your mind costs nothing',
+    callInMenu.some((t) => t === 'Call 0.10'),
+    `action row: ${callInMenu.join(' | ')}`
+  );
+
   const labels = await live.evaluate(() =>
     [...document.querySelectorAll('.sizer__preset')].map((x) => x.textContent.trim())
   );
-  console.log(`  presets offered: ${labels.join('  ')}`);
+  console.log(`  facing a bet -> ${labels.join('  ')}`);
+  check('facing a bet shows multiples, not pot fractions', !labels.some((l) => l.includes('POT')), labels.join(' '));
 
-  // Each preset must move the confirm button to the price it advertises.
-  const want = { '3/4 POT': 'Raise to 0.50', 'POT': 'Raise to 0.60' };
+  const want = { '2x': 'Raise to 0.40', '3x': 'Raise to 0.60', '4x': 'Raise to 0.80' };
   for (const [label, expected] of Object.entries(want)) {
     if (!labels.includes(label)) {
       check(`${label} is offered`, false, 'preset missing');
@@ -134,42 +179,91 @@ const check = (label, ok, detail = '') => {
 
   await clickText(live, '.sizer__preset', 'ALL-IN');
   await sleep(150);
-  const shove = await text(live, '.sizer__confirm .act--brass');
-  console.log(`  ALL-IN -> ${shove}`);
+  console.log(`  ALL-IN -> ${await text(live, '.sizer__confirm .act--brass')}`);
 
-  // Back out, then reopen: the amount must reset to the minimum, not remember
-  // the all-in that was just staged.
+  // Back out, then reopen: the amount must reset to 2x, not remember the all-in
+  // that was just staged.
   await live.evaluate(() => document.querySelector('.sizer__confirm .act--ghost').click());
   await sleep(150);
   await live.evaluate(() => document.querySelector('.dock__actions .act--brass').click());
   await waitFor(live, '.sizer', 4000);
   const reopened = await text(live, '.sizer__confirm .act--brass');
-  check('reopening resets to the minimum', reopened === 'Raise to 0.40', `saw "${reopened}"`);
+  check('reopening resets to 2x', reopened === 'Raise to 0.40', `saw "${reopened}"`);
 
-  await sleep(500); // let the panel's fade-in finish, or the shot catches it half-transparent
-  await live.screenshot({ path: 'screenshots/bet-sizing-desktop.png' });
-  console.log('saved bet-sizing-desktop.png');
+  await sleep(400); // let the panel's fade-in finish, or the shot catches it half-transparent
+  await live.screenshot({ path: 'screenshots/bet-sizing-reraise.png' });
+  console.log('saved bet-sizing-reraise.png');
 
-  // Now actually fire a pot-sized raise and confirm the felt agrees.
-  await clickText(live, '.sizer__preset', 'POT');
+  // Raise 3x and have the other player call, to reach a flop.
+  await ensureSizer(live);
+  await clickText(live, '.sizer__preset', '3x');
   await sleep(150);
   await live.evaluate(() => document.querySelector('.sizer__confirm .act--brass').click());
   await sleep(900);
-  const pot = await text(live, '.oval__pot-amount');
-  check('a pot-sized raise lands on the felt', pot === '0.80', `pot reads ${pot} (0.20 + 0.60 expected)`);
 
-  // Phone width, opponent's turn to size.
-  const [other] = await actor(pages);
-  if (other) {
-    await other.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-    await other.bringToFront();
-    await sleep(500);
-    if (await other.$('.dock__actions .act--brass')) {
-      await other.evaluate(() => document.querySelector('.dock__actions .act--brass').click());
-      await waitFor(other, '.sizer', 4000);
+  const bets = await live.evaluate(() =>
+    [...document.querySelectorAll('.oval__bet')].map((x) => x.textContent.trim())
+  );
+  check('the 3x raise lands on the felt', bets.includes('0.60'), `bets on the felt: ${bets.join(', ')}`);
+
+  const pot = await text(live, '.oval__pot-amount');
+  check(
+    'the pot does not double-count the chips still in front of players',
+    pot === '0.00',
+    `pot reads ${pot}, but every chip is still a live bet — nothing has been collected yet`
+  );
+
+  const [caller] = await actor(pages);
+  if (caller) {
+    await caller.bringToFront();
+    await caller.evaluate(() => {
+      const acts = [...document.querySelectorAll('.dock__actions .act')];
+      acts.find((x) => x.textContent.startsWith('Call'))?.click();
+    });
+    await sleep(1800);
+
+    // The bets sweep in when the street ends: both put 0.60 in, so the flop
+    // opens on a 1.20 pot and a clean felt.
+    const swept = await text(live, '.oval__pot-amount');
+    const leftOut = await live.evaluate(() => document.querySelectorAll('.oval__bet').length);
+    check('the bets sweep into the pot when the street ends', swept === '1.20', `pot reads ${swept}`);
+    check('no stray bets left on the felt after the sweep', leftOut === 0, `${leftOut} bet chips remain`);
+
+    // POSTFLOP, FIRST TO ACT — nothing to call, so now it is the pot menu, the
+    // button says Bet, and there is no Call to offer.
+    const [opener] = await actor(pages);
+    if (opener) {
+      await opener.bringToFront();
+      const betLabel = await text(opener, '.dock__actions .act--brass');
+      check('opening the betting says Bet, not Raise', betLabel === 'Bet', `saw "${betLabel}"`);
+      await opener.evaluate(() => document.querySelector('.dock__actions .act--brass').click());
+      await waitFor(opener, '.sizer', 4000);
+
+      const openLabels = await opener.evaluate(() =>
+        [...document.querySelectorAll('.sizer__preset')].map((x) => x.textContent.trim())
+      );
+      console.log(`  opening the betting -> ${openLabels.join('  ')}`);
+      check(
+        'opening the betting shows pot fractions',
+        openLabels.some((l) => l.includes('POT')),
+        openLabels.join(' ')
+      );
+
+      // Pot is 1.20 with nothing to call, so a pot bet is simply 1.20.
+      await clickText(opener, '.sizer__preset', 'POT');
+      await sleep(150);
+      const potBet = await text(opener, '.sizer__confirm .act--brass');
+      check('a pot bet with nothing to call is just the pot', potBet === 'Bet 1.20', `saw "${potBet}"`);
+
+      const noCall = await opener.evaluate(() =>
+        [...document.querySelectorAll('.sizer__confirm .act')].every((x) => !x.textContent.includes('Call'))
+      );
+      check('no Call button when there is nothing to call', noCall);
+
       await sleep(400);
-      await other.screenshot({ path: 'screenshots/bet-sizing-mobile.png' });
-      console.log('saved bet-sizing-mobile.png');
+      await opener.screenshot({ path: 'screenshots/bet-sizing-open.png' });
+      console.log('saved bet-sizing-open.png');
+      await opener.evaluate(() => document.querySelector('.sizer__confirm .act--ghost').click());
     }
   }
 
