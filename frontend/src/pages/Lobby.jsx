@@ -45,6 +45,14 @@ function CreateGameModal({ token, user, onClose }) {
   useEffect(() => {
     getStakes(token)
       .then((s) => {
+        // The frontend deploys the moment it is built, but the server only
+        // changes on a service restart — so briefly, an old server can answer
+        // with a shape this build does not expect. Missing numbers here would
+        // render as NaN in the copy below; refusing the answer keeps the form
+        // on the tiers (which never lie) until the server catches up.
+        if (!Array.isArray(s?.tiers) || !s.tiers.length || s.buyIn?.cap == null || s.blinds?.maxBb == null) {
+          throw new Error('The club is mid-update — give it a moment and reopen this.');
+        }
         setStakes(s);
         const pick = s.tiers.find((t) => t.tier === 'Small') ?? s.tiers[0];
         setSmallBlind(pick.smallBlind);
