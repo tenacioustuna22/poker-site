@@ -1,5 +1,8 @@
+import { cardToString } from './cards.js';
+
 // Derives per-player stat flags from a completed hand, for the profile
-// stats the PRD tracks: VPIP, PFR, flop c-bet, WTSD, hands won.
+// stats the PRD tracks: VPIP, PFR, flop c-bet, WTSD, hands won — plus the
+// player's own hole cards and the street they folded on, for hand history.
 export function deriveHandStats(hand) {
   if (hand.phase !== 'complete') throw new Error('Hand is not complete');
 
@@ -43,6 +46,9 @@ export function deriveHandStats(hand) {
     const sawFlop = flopDealt && !preflopFolds.has(p.id);
     return {
       userId: p.id,
+      hole: p.hole.map(cardToString),
+      foldedStreet:
+        actions.find((a) => a.playerId === p.id && a.action === 'fold')?.street ?? null,
       vpip: mine.some((a) => a.action === 'call' || a.action === 'raise'),
       pfr: mine.some((a) => a.action === 'raise'),
       sawFlop,

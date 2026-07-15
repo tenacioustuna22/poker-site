@@ -108,9 +108,9 @@ export async function syncHandBoundary({ tableId, seats, settlements, hand }) {
       for (const p of hand.players) {
         await client.query(
           `INSERT INTO hand_players
-             (hand_id, user_id, vpip, pfr, saw_flop, cbet_opp, cbet, showdown, won, chips_delta)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [rows[0].id, p.userId, p.vpip, p.pfr, p.sawFlop, p.cbetOpp, p.cbet, p.showdown, p.won, p.chipsDelta]
+             (hand_id, user_id, hole, folded_street, vpip, pfr, saw_flop, cbet_opp, cbet, showdown, won, chips_delta)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          [rows[0].id, p.userId, p.hole, p.foldedStreet, p.vpip, p.pfr, p.sawFlop, p.cbetOpp, p.cbet, p.showdown, p.won, p.chipsDelta]
         );
       }
     }
@@ -178,7 +178,7 @@ export async function userTransactions(userId, limit = 50) {
 export async function userHands(userId, limit = 25) {
   const { rows } = await pool.query(
     `SELECT h.id, h.board, h.pot, h.result, h.played_at, t.name AS table_name,
-            hp.won, hp.vpip, hp.showdown, hp.chips_delta
+            hp.won, hp.vpip, hp.showdown, hp.chips_delta, hp.hole, hp.folded_street
      FROM hand_players hp
      JOIN hands h ON h.id = hp.hand_id
      JOIN tables t ON t.id = h.table_id

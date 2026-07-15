@@ -218,11 +218,20 @@ function outcomeFor(row, userId) {
     return row.result.reason === 'folds' ? 'Won — everyone folded' : 'Won';
   }
   if (mine) return `Lost — ${mine.hand}`;
+  // The recorded street is the truth; hands from before it was recorded fall
+  // back to the old guess (which misread a checked-in big blind's later fold
+  // as "preflop").
+  if (row.folded_street) {
+    return row.folded_street === 'preflop' ? 'Folded preflop' : `Folded on the ${row.folded_street}`;
+  }
   return row.vpip ? 'Folded' : 'Folded preflop';
 }
 
 function HandRow({ row, userId }) {
   const mine = row.result.showdown?.find((s) => s.playerId === userId);
+  // Your own cards, folded or not — the record keeps them now. Showdown holes
+  // cover hands from before that.
+  const hole = row.hole ?? mine?.hole;
   return (
     <div className="hist__row">
       <div className="hist__top">
@@ -235,7 +244,7 @@ function HandRow({ row, userId }) {
       </div>
       <div className="hist__mid">
         <span className="hist__cards">
-          {mine?.hole ? mine.hole.map((c) => <CardChip key={c} code={c} />) : <span className="hist__mucked">— —</span>}
+          {hole ? hole.map((c) => <CardChip key={c} code={c} />) : <span className="hist__mucked">— —</span>}
           <span className="hist__sep" aria-hidden="true">│</span>
           {row.board.length > 0
             ? row.board.map((c) => <CardChip key={c} code={c} />)

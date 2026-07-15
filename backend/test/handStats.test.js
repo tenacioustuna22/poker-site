@@ -109,3 +109,34 @@ test('bet into the aggressor kills the c-bet opportunity', () => {
   assert.equal(a.cbetOpp, false);
   assert.equal(a.cbet, false);
 });
+
+// The user-facing regression: a big blind checks in for free (no VPIP), sees
+// the flop, and folds to a flop bet. The record must say the fold happened on
+// the flop — the old display guessed "preflop" from the missing VPIP. And
+// everyone's own hole cards ride along, folded or not, so hand history can
+// always show what you held.
+test('the record knows your cards and the street you folded on', () => {
+  const h = threeHanded();
+  h.act('a', { type: 'fold' });
+  h.act('b', { type: 'call' });
+  h.act('c', { type: 'check' });
+  // Flop: b bets, c (the checked-in BB) folds, ending the hand.
+  h.act('b', { type: 'raise', to: 40 });
+  h.act('c', { type: 'fold' });
+  assert.equal(h.phase, 'complete');
+
+  const stats = deriveHandStats(h);
+  const a = statsFor(stats, 'a');
+  const b = statsFor(stats, 'b');
+  const c = statsFor(stats, 'c');
+
+  assert.equal(a.foldedStreet, 'preflop');
+  assert.equal(b.foldedStreet, null, 'the winner never folded');
+  assert.equal(c.foldedStreet, 'flop', 'the free-play BB folded on the flop, not preflop');
+  assert.equal(c.vpip, false, 'exactly the case the old label misread');
+
+  // Deal order b, c, a from DECK: As Kd 7c / 2h 9s 4d.
+  assert.deepEqual(b.hole, ['As', '2h']);
+  assert.deepEqual(c.hole, ['Kd', '9s']);
+  assert.deepEqual(a.hole, ['7c', '4d'], 'folded cards are recorded too');
+});
