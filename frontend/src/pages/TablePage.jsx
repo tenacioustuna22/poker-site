@@ -618,6 +618,31 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
     450
   );
 
+  // The label under your cards ("ace high", "two pair") must not know things
+  // you haven't seen yet: the engine's state lands the instant a street is
+  // dealt, a full beat before the cards finish flipping on the felt. Updating
+  // the tag immediately spoils the runout — you read "pair" under your avatar
+  // before the flop is even face up. So when the board grew, the new label
+  // waits out the deal animation; everything else (a fresh hand, a fold)
+  // updates at once.
+  const [shownLabel, setShownLabel] = useState(null);
+  const boardCount = (hand?.board.length ?? 0) + (hand?.secondBoard?.length ?? 0);
+  const prevBoardCount = useRef(0);
+  const handLabel = hand?.handLabel ?? null;
+  useEffect(() => {
+    const added = boardCount - prevBoardCount.current;
+    prevBoardCount.current = boardCount;
+    if (added <= 0 || REDUCED_MOTION) {
+      setShownLabel(handLabel);
+      return;
+    }
+    // One card flips after a 600ms breath; a multi-card street staggers in.
+    // Either way the label lands just after the last card does.
+    const wait = added === 1 ? 1500 : 1800;
+    const t = setTimeout(() => setShownLabel(handLabel), wait);
+    return () => clearTimeout(t);
+  }, [handLabel, boardCount]);
+
   const acting = handRunning ? st.acting : null;
   const clockNow = useNow(Boolean(acting));
   const remainingMs = acting ? Math.max(0, acting.deadline - clockNow) : 0;
@@ -766,14 +791,16 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
           )}
         </div>
         <div className="tbl__bar-right">
-          <button
-            type="button"
-            className="tbl__mini"
-            title="Your profile and settings"
-            onClick={() => setProfileOpen(true)}
-          >
-            Profile
-          </button>
+          {!seated && (
+            <button
+              type="button"
+              className="tbl__mini"
+              title="Your profile and settings"
+              onClick={() => setProfileOpen(true)}
+            >
+              Profile
+            </button>
+          )}
           <button
             type="button"
             className="tbl__mini"
@@ -805,6 +832,14 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
             >
               Add chips
             </button>
+              <button
+                type="button"
+                className="tbl__mini"
+                title="Your profile and settings"
+                onClick={() => setProfileOpen(true)}
+              >
+                Profile
+              </button>
               <button type="button" className="tbl__mini tbl__mini--leave" onClick={leaveTable}>
                 Leave table
               </button>
@@ -1031,8 +1066,8 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
               })}
             </div>
           )}
-          {me && !me.folded && hand.handLabel && (
-            <span className="tbl__myHand" role="status">{hand.handLabel}</span>
+          {me && !me.folded && shownLabel && (
+            <span className="tbl__myHand" role="status">{shownLabel}</span>
           )}
         </div>
       </div>

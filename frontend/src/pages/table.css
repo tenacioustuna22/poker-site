@@ -660,9 +660,14 @@
    swapping the wrapper would remount the card and replay the deal. */
 .tbl__hole {
   position: relative;
+  display: block;
   background: none;
   border: none;
   padding: 0;
+  /* Buttons don't inherit the page font; without this the suit glyphs and
+     card text quietly switch to the browser's default face. */
+  font: inherit;
+  color: inherit;
   pointer-events: auto;
 }
 .tbl__hole:not(:disabled) { cursor: pointer; }

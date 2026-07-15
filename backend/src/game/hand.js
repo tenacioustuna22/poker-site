@@ -452,21 +452,27 @@ export class Hand {
   }
 
   // One paced tick of an all-in runout: the next street, then (running it
-  // twice) the second board, and finally the showdown on its own beat.
+  // twice) the second board street by street on the same beat — the suspense
+  // is the point of running it twice, and it belongs to both runs equally —
+  // and finally the showdown on its own beat.
   advanceRunout() {
     if (this.phase !== 'runout') return false;
     if (this.street !== 'river') {
       this.#dealNextStreet(this.ritTwice ? 1 : undefined);
       return true;
     }
-    if (this.ritTwice && !this.secondBoard) {
-      const second = this.deck.splice(0, 5 - this.sharedCount);
-      this.secondBoard = [...this.board.slice(0, this.sharedCount), ...second];
+    if (this.ritTwice && (this.secondBoard?.length ?? 0) < 5) {
+      if (!this.secondBoard) this.secondBoard = this.board.slice(0, this.sharedCount);
+      const take = this.secondBoard.length < 3 ? 3 - this.secondBoard.length : 1;
+      const dealt = this.deck.splice(0, take);
+      this.secondBoard.push(...dealt);
+      const street =
+        this.secondBoard.length === 3 ? 'flop' : this.secondBoard.length === 4 ? 'turn' : 'river';
       this.events.push({
         type: 'street',
-        street: 'river',
+        street,
         run: 2,
-        cards: second.map(cardToString),
+        cards: dealt.map(cardToString),
         board: this.secondBoard.map(cardToString),
       });
       return true;
