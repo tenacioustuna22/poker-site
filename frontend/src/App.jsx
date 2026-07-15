@@ -104,7 +104,16 @@ export default function App() {
         path="/table/:tableId"
         element={
           token && user ? (
-            <TablePage token={token} user={user} onUser={setUser} />
+            <TablePage
+              token={token}
+              user={user}
+              onUser={setUser}
+              onSignOut={signOut}
+              onToken={(t) => {
+                sessionStorage.setItem('token', t);
+                setToken(t);
+              }}
+            />
           ) : (
             <Navigate to="/" replace />
           )

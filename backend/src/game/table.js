@@ -126,6 +126,11 @@ export class Table {
     if (seat?.pendingLeave) seat.pendingLeave = false;
   }
 
+  showCards(userId, indices) {
+    if (!this.hand) throw new Error('No hand to show from');
+    return this.hand.showCards(userId, indices);
+  }
+
   respondRit(userId, twice) {
     if (!this.hand) throw new Error('No hand in progress');
     this.hand.respondRit(userId, twice);

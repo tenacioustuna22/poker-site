@@ -267,6 +267,19 @@ export function attachTableSockets(io, manager) {
       await manager.respondRit(tableId, userId, Boolean(twice));
     });
 
+    // Showing is irreversible once seen, so the dealer calls it in chat too —
+    // the between-hands pause is short, and scrollback outlives it.
+    handle('table:show', async (tableId, { cards }) => {
+      const indices = (Array.isArray(cards) ? cards : []).map(Number);
+      const revealed = await manager.showCards(tableId, userId, indices);
+      if (revealed.length) {
+        const pretty = revealed
+          .map((c) => c.slice(0, -1).replace('T', '10') + { s: '♠', h: '♥', d: '♦', c: '♣' }[c.slice(-1)])
+          .join(' ');
+        dealerSays(tableId, `${username} shows ${pretty}`);
+      }
+    });
+
     handle('table:time', async (tableId) => {
       await manager.useTimeBank(tableId, userId);
     });

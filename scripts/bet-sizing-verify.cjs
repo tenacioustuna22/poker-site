@@ -159,13 +159,20 @@ const check = (label, ok, detail = '') => {
     `action row: ${callInMenu.join(' | ')}`
   );
 
-  // Sizing a raise is when the clock actually bites, so the time bank has to be
-  // buyable from in here rather than only from the dock.
+  // Sizing a raise is when the clock actually bites. The clock and its +15s
+  // moved into the shot clock riding above the dock, so both must still be on
+  // screen while the sizing panel is open.
   const timeBank = await live.evaluate(() => {
-    const btn = document.querySelector('.sizer__confirm .dock__time');
-    return btn ? { label: btn.textContent.trim(), disabled: btn.disabled } : null;
+    const btn = document.querySelector('.turnclock .dock__time');
+    return btn
+      ? { label: btn.textContent.trim(), disabled: btn.disabled, clock: Boolean(document.querySelector('.sizer') && document.querySelector('.turnclock')) }
+      : null;
   });
-  check('the extra-time button is reachable from the sizing menu', timeBank?.label === '+15s', `saw ${JSON.stringify(timeBank)}`);
+  check(
+    'the extra-time button stays reachable while sizing — up in the shot clock',
+    timeBank?.label === '+15s' && timeBank?.clock === true,
+    `saw ${JSON.stringify(timeBank)}`
+  );
   check(
     'extra time still only unlocks in the final seconds',
     timeBank?.disabled === true,

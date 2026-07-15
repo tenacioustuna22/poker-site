@@ -522,6 +522,16 @@ export class TableManager {
     });
   }
 
+  // Showing cards touches no chips and no clocks — a broadcast is all it needs.
+  showCards(tableId, userId, indices) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      const revealed = table.showCards(userId, indices);
+      this.onChange?.(tableId);
+      return revealed;
+    });
+  }
+
   respondRit(tableId, userId, twice) {
     const table = this.#get(tableId);
     return this.#run(tableId, async () => {

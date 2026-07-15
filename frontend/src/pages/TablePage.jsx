@@ -5,6 +5,7 @@ import { fmt } from '../money';
 import { sounds, isMuted, setMuted } from '../sounds';
 import { getNotes, saveNote, getPlayerStats } from '../api';
 import { presetsFor, clampRaise } from '../betSizing';
+import { ProfileModal, HandHistoryModal } from '../components/ProfileModal.jsx';
 import './table.css';
 
 // Seats sit on an ellipse around the felt, me at the bottom (90°), the rest
@@ -229,7 +230,11 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
 
   const folded = handPlayer?.folded;
   const inHand = handPlayer && !folded;
-  const showCards = inHand && !isMe;
+  // A player who chose to show after the hand gets their cards back on the
+  // felt even if they folded them — face up where they picked, backs where
+  // they didn't.
+  const shown = handPlayer?.shown;
+  const showCards = !isMe && (inHand || shown);
   const holes = handPlayer?.hole;
 
   return (
@@ -243,6 +248,11 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
             <>
               <PlayingCard code={holes[0]} />
               <PlayingCard code={holes[1]} />
+            </>
+          ) : shown ? (
+            <>
+              <PlayingCard code={shown[0] ?? undefined} />
+              <PlayingCard code={shown[1] ?? undefined} />
             </>
           ) : (
             <>
@@ -327,7 +337,47 @@ function AmountModal({ title, note, min, max, initial, submitLabel, onSubmit, on
   );
 }
 
-export default function TablePage({ token, user, onUser }) {
+// The shot clock: the actor's countdown, big enough to see from across the
+// room, riding just above the action dock — outside the felt, never under a
+// thumb. The seconds numeral and a draining fuse-bar go ember-red for the
+// final five, exactly when the +15s button beside them unlocks: time and the
+// way to buy more of it live in the same place.
+function TurnClock({ acting, secondsLeft, remainingMs, busy, onTime }) {
+  const frac = acting.total > 0 ? Math.max(0, Math.min(1, remainingMs / acting.total)) : 0;
+  const low = secondsLeft <= 5;
+  return (
+    <div
+      className={`turnclock ${low && !acting.timeBank ? 'turnclock--low' : ''}`}
+      role="timer"
+      aria-label={`${secondsLeft} seconds to act${acting.timeBank ? ' (extra time)' : ''}`}
+    >
+      <span className="turnclock__secs">
+        {acting.timeBank ? `+${secondsLeft}` : secondsLeft}
+        <i>s</i>
+      </span>
+      <span className="turnclock__track" aria-hidden="true">
+        <span className="turnclock__fill" style={{ width: `${frac * 100}%` }} />
+      </span>
+      {onTime && acting.bank >= 15000 && (
+        <button
+          type="button"
+          className="dock__time turnclock__bank"
+          disabled={busy || secondsLeft > 5}
+          title={
+            secondsLeft > 5
+              ? `Available in the final 5 seconds — ${Math.floor(acting.bank / 1000)}s of extra time left`
+              : `${Math.floor(acting.bank / 1000)}s of extra time left`
+          }
+          onClick={onTime}
+        >
+          +15s
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   const { tableId } = useParams();
   const navigate = useNavigate();
   const socketRef = useRef(null);
@@ -357,6 +407,7 @@ export default function TablePage({ token, user, onUser }) {
   const ovalRef = useRef(null);
   const prevStRef = useRef(null);
   const [notes, setNotes] = useState({});
+  const [profileOpen, setProfileOpen] = useState(false);
   const [inspect, setInspect] = useState(null);
   const [inspectError, setInspectError] = useState('');
   const [mutedUsers, setMutedUsers] = useState(
@@ -512,7 +563,12 @@ export default function TablePage({ token, user, onUser }) {
   const hand = st?.hand;
   const handRunning = hand && hand.phase !== 'complete';
   const legal = st?.legal;
-  const myTurn = handRunning && hand.actor === user.id && legal;
+  // A boolean on purpose: `legal` is a fresh object on every broadcast, and
+  // the sizing panel's reset effect keys on this. Left as the object, any
+  // table event mid-decision — a top-up, a spectator joining, the host
+  // pausing — would slam the raise panel shut and zero the amount. Same
+  // disease as table chatter resetting the actor's clock, sizing edition.
+  const myTurn = Boolean(handRunning && hand.actor === user.id && legal);
   const showdown = hand?.phase === 'complete' && hand.result?.reason === 'showdown';
   const result = hand?.phase === 'complete' ? hand.result : null;
 
@@ -713,6 +769,14 @@ export default function TablePage({ token, user, onUser }) {
           <button
             type="button"
             className="tbl__mini"
+            title="Your profile and settings"
+            onClick={() => setProfileOpen(true)}
+          >
+            Profile
+          </button>
+          <button
+            type="button"
+            className="tbl__mini"
             aria-pressed={muted}
             title={muted ? 'Unmute table sounds' : 'Mute table sounds'}
             onClick={() => {
@@ -774,34 +838,26 @@ export default function TablePage({ token, user, onUser }) {
                 <span className="oval__pot-label">Pot</span>
                 <span className="oval__pot-amount">{fmt(potInMiddle)}</span>
               </div>
-              {!hand.ritTwice && (
-                <div className="oval__board">
-                  {board.map((c, i) => (
-                    <span
-                      className="oval__board-card"
-                      key={`${c}-${i}`}
-                      style={{ animationDelay: `${boardDelays[i] ?? 0}ms` }}
-                    >
-                      <PlayingCard code={c} big />
-                    </span>
-                  ))}
-                </div>
-              )}
-              {/* Running it twice: cards dealt before the all-in show once;
-                  each remaining street is a column — run one up, run two
-                  below it. */}
-              {hand.ritTwice && (
-                <div className="oval__board oval__board--split">
-                  {board.slice(0, sharedCount).map((c, i) => (
-                    <span
-                      className="oval__board-card"
-                      key={`${c}-${i}`}
-                      style={{ animationDelay: `${boardDelays[i] ?? 0}ms` }}
-                    >
-                      <PlayingCard code={c} big />
-                    </span>
-                  ))}
-                  {Array.from({ length: 5 - sharedCount }, (_, k) => {
+              {/* One board container whatever the hand does. Running it twice
+                  used to swap in a second, split container — which remounted
+                  every card already on the felt and re-dealt them before the
+                  fresh streets arrived. Same div, conditional class: the
+                  shared cards keep their keys and never animate twice; only
+                  the genuinely new columns mount. (At the moment the split
+                  begins, every dealt card is shared — the all-in froze the
+                  board — so nothing else changes shape.) */}
+              <div className={`oval__board ${hand.ritTwice ? 'oval__board--split' : ''}`}>
+                {(hand.ritTwice ? board.slice(0, sharedCount) : board).map((c, i) => (
+                  <span
+                    className="oval__board-card"
+                    key={`${c}-${i}`}
+                    style={{ animationDelay: `${boardDelays[i] ?? 0}ms` }}
+                  >
+                    <PlayingCard code={c} big />
+                  </span>
+                ))}
+                {hand.ritTwice &&
+                  Array.from({ length: 5 - sharedCount }, (_, k) => {
                     const i = sharedCount + k;
                     const c1 = board[i];
                     const c2 = hand.secondBoard?.[i];
@@ -830,8 +886,7 @@ export default function TablePage({ token, user, onUser }) {
                       </span>
                     );
                   })}
-                </div>
-              )}
+              </div>
             </>
           )}
 
@@ -942,10 +997,38 @@ export default function TablePage({ token, user, onUser }) {
             />
           ))}
 
-          {me && !me.folded && me.hole && (
-            <div className="tbl__myCards">
-              <PlayingCard code={me.hole[0]} big />
-              <PlayingCard code={me.hole[1]} big />
+          {/* Your own cards stay on the felt after a fold — dimmed and tagged,
+              because knowing what you threw away is half the fun of watching
+              the board run out. Once the hand is over, each card becomes a
+              button: tap to turn it face up for the table, one or both. The
+              wrapper is a button even mid-hand (just inert) so the cards never
+              remount — a remount would replay the deal animation. */}
+          {me && me.hole && (
+            <div className={`tbl__myCards ${me.folded ? 'tbl__myCards--folded' : ''}`}>
+              {me.folded && <span className="tbl__foldedTag">Folded</span>}
+              {[0, 1].map((i) => {
+                const canShow = hand.phase === 'complete';
+                const isShown = Boolean(me.shown?.[i]);
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className={`tbl__hole ${isShown ? 'tbl__hole--shown' : ''}`}
+                    disabled={!canShow || isShown || busy}
+                    onClick={() => send('table:show', { cards: [i] })}
+                    aria-label={
+                      isShown
+                        ? 'This card is face up for the table'
+                        : canShow
+                          ? 'Show this card to the table'
+                          : undefined
+                    }
+                  >
+                    <PlayingCard code={me.hole[i]} big />
+                    {canShow && <span className="tbl__showTag">{isShown ? 'Shown' : 'Show'}</span>}
+                  </button>
+                );
+              })}
             </div>
           )}
           {me && !me.folded && hand.handLabel && (
@@ -955,6 +1038,19 @@ export default function TablePage({ token, user, onUser }) {
       </div>
 
       <footer className="tbl__dock">
+        {acting &&
+          (myTurn ||
+            (hand?.phase === 'ritOffer' &&
+              hand.ritOffer?.players.includes(user.id) &&
+              !hand.ritOffer?.decided.includes(user.id))) && (
+            <TurnClock
+              acting={acting}
+              secondsLeft={secondsLeft}
+              remainingMs={remainingMs}
+              busy={busy}
+              onTime={hand?.phase === 'acting' ? () => send('table:time', {}) : null}
+            />
+          )}
         {!seated && <p className="tbl__hint">Pick an open seat to join the game.</p>}
         {sitOut && (
           <div className="dock__actions">
@@ -987,14 +1083,6 @@ export default function TablePage({ token, user, onUser }) {
           }
           return (
             <div className="dock__actions" role="group" aria-label="Run it once or twice?">
-              {acting && (
-                <span
-                  className={`dock__clock ${secondsLeft <= 4 ? 'dock__clock--low' : ''}`}
-                  aria-label={`${secondsLeft} seconds to choose`}
-                >
-                  {secondsLeft}s
-                </span>
-              )}
               <button
                 type="button"
                 className="act act--flat"
@@ -1049,30 +1137,6 @@ export default function TablePage({ token, user, onUser }) {
         )}
         {myTurn && !sizing && (
           <div className="dock__actions">
-            {acting && (
-              <span
-                className={`dock__clock ${secondsLeft <= 5 || acting.timeBank ? 'dock__clock--low' : ''}`}
-                title={acting.timeBank ? 'Extra time in play' : undefined}
-                aria-label={`${secondsLeft} seconds to act${acting.timeBank ? ' (extra time)' : ''}`}
-              >
-                {acting.timeBank ? `+${secondsLeft}s` : `${secondsLeft}s`}
-              </span>
-            )}
-            {acting && acting.bank >= 15000 && (
-              <button
-                type="button"
-                className="dock__time"
-                disabled={busy || secondsLeft > 5}
-                title={
-                  secondsLeft > 5
-                    ? `Available in the final 5 seconds — ${Math.floor(acting.bank / 1000)}s of extra time left`
-                    : `${Math.floor(acting.bank / 1000)}s of extra time left`
-                }
-                onClick={() => send('table:time', {})}
-              >
-                +15s
-              </button>
-            )}
             <button type="button" className="act act--fold" onClick={() => act({ type: 'fold' })} disabled={busy}>
               Fold
             </button>
@@ -1153,33 +1217,10 @@ export default function TablePage({ token, user, onUser }) {
               />
             </div>
 
+            {/* The shot clock (and its +15s) rides above the dock, so it stays
+                in reach while sizing — backing out to the dock to buy time
+                would cost the seconds you were trying to buy. */}
             <div className="sizer__confirm">
-              {acting && (
-                <span
-                  className={`dock__clock ${secondsLeft <= 5 || acting.timeBank ? 'dock__clock--low' : ''}`}
-                  aria-label={`${secondsLeft} seconds to act`}
-                >
-                  {acting.timeBank ? `+${secondsLeft}s` : `${secondsLeft}s`}
-                </span>
-              )}
-              {/* Sizing a raise is exactly when the clock bites, so the time bank
-                  has to be reachable from in here — backing out to the dock to buy
-                  time would cost the seconds you were trying to buy. */}
-              {acting && acting.bank >= 15000 && (
-                <button
-                  type="button"
-                  className="dock__time"
-                  disabled={busy || secondsLeft > 5}
-                  title={
-                    secondsLeft > 5
-                      ? `Available in the final 5 seconds — ${Math.floor(acting.bank / 1000)}s of extra time left`
-                      : `${Math.floor(acting.bank / 1000)}s of extra time left`
-                  }
-                  onClick={() => send('table:time', {})}
-                >
-                  +15s
-                </button>
-              )}
               <button type="button" className="act act--ghost" onClick={() => setSizing(false)}>
                 ‹ Back
               </button>
@@ -1336,6 +1377,21 @@ export default function TablePage({ token, user, onUser }) {
           />
         );
       })()}
+
+      {profileOpen === true && (
+        <ProfileModal
+          token={token}
+          user={user}
+          onUser={onUser}
+          onToken={onToken}
+          onSignOut={onSignOut}
+          onClose={() => setProfileOpen(false)}
+          onHistory={() => setProfileOpen('history')}
+        />
+      )}
+      {profileOpen === 'history' && (
+        <HandHistoryModal token={token} user={user} onClose={() => setProfileOpen(false)} />
+      )}
 
       {buySeat !== null && (
         <AmountModal

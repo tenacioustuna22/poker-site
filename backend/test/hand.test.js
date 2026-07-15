@@ -35,8 +35,43 @@ test('fold-win: everyone folds, last player collects without showdown', () => {
   h.act('sb', { type: 'fold' });
   assert.equal(h.phase, 'complete');
   assert.equal(h.result.reason, 'folds');
-  assert.deepEqual(h.result.winners, [{ playerId: 'bb', amount: 30 }]);
+  // The BB's blind was only matched to the SB's 10, so 10 comes back as a
+  // refund and the announced win is the 20 that was actually contested.
+  assert.deepEqual(h.result.winners, [{ playerId: 'bb', amount: 20 }]);
   assert.equal(stack(h, 'bb'), 2010);
+});
+
+// "You won 12.00" when 10.00 of it was your own returned raise isn't a win.
+// The announced amount is only what other people put in plus the winner's own
+// called money — the uncalled tail of the final bet is a refund, not a prize.
+test('a fold-win announces the pot without the uncalled raise', () => {
+  const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
+  h.act('btn', { type: 'raise', to: 500 });
+  h.act('sb', { type: 'fold' });
+  h.act('bb', { type: 'fold' });
+  assert.equal(h.phase, 'complete');
+  // The BB's 20 is the high-water mark, so 480 of the 500 comes back and the
+  // contested pot is SB 10 + BB 20 + the raiser's own matched 20.
+  assert.deepEqual(h.result.winners, [{ playerId: 'btn', amount: 50 }]);
+  assert.equal(stack(h, 'btn'), 2030, 'refund plus pot lands the same chips either way');
+  assert.equal(h.getState('btn').pot, 50, 'the pot on display is the contested money');
+});
+
+// A raise that gets called and then re-raises everyone out: the called part
+// counts as winnings (it left the stack and came back), only the tail is a refund.
+test('called money still counts in the announced win', () => {
+  const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
+  h.act('btn', { type: 'raise', to: 100 });
+  h.act('sb', { type: 'call' });
+  h.act('bb', { type: 'fold' });
+  // Flop: sb checks, btn bets 300, sb folds.
+  h.act('sb', { type: 'check' });
+  h.act('btn', { type: 'raise', to: 300 });
+  h.act('sb', { type: 'fold' });
+  assert.equal(h.phase, 'complete');
+  // Contested: sb 100 + bb 20 + btn's own called 100. The 300 flop bet comes back.
+  assert.deepEqual(h.result.winners, [{ playerId: 'btn', amount: 220 }]);
+  assert.equal(stack(h, 'btn'), 2120);
 });
 
 test('BB has the option: can check or raise after everyone calls', () => {
@@ -384,7 +419,9 @@ test('straddle: folded to the straddler wins the blinds without a showdown', () 
   h.act('sb', { type: 'fold' });
   h.act('bb', { type: 'fold' });
   assert.equal(h.phase, 'complete');
-  assert.deepEqual(h.result.winners, [{ playerId: 'utg', amount: 70 }]);
+  // The straddle's uncalled 20 above the BB comes back as a refund; the
+  // announced win is the 50 that was contested. Same chips either way.
+  assert.deepEqual(h.result.winners, [{ playerId: 'utg', amount: 50 }]);
   assert.equal(stack(h, 'utg'), 2030);
 });
 
@@ -710,4 +747,36 @@ test('players posting a real blind this hand never ante on top', () => {
   });
   assert.equal(h.getState().pot, 30, 'just the blinds');
   assert.equal(h.getState().players.find((p) => p.id === 'bb').deadBlind, false);
+});
+
+// Showing cards is a between-hands courtesy: refused while the hand runs,
+// open to anyone dealt in once it completes — folded players especially,
+// since the dimmed cards in their corner are exactly what they'll want to
+// flash. One card or both, and only the chosen slots go out to the table.
+test('cards can be shown to the table once the hand is over, one or both', () => {
+  const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
+  assert.throws(() => h.showCards('btn', [0]), /once the hand is over/);
+  h.act('btn', { type: 'fold' });
+  h.act('sb', { type: 'fold' });
+  assert.equal(h.phase, 'complete');
+
+  // The folded button shows one card; only that slot reaches other viewers.
+  const btnHole = h.getState('btn').players.find((p) => p.id === 'btn').hole;
+  const revealed = h.showCards('btn', [1]);
+  assert.deepEqual(revealed, [btnHole[1]]);
+  const seenByBb = h.getState('bb').players.find((p) => p.id === 'btn');
+  assert.equal(seenByBb.hole, null, 'the full hand stays private');
+  assert.deepEqual(seenByBb.shown, [null, btnHole[1]]);
+
+  // Showing the same card again reveals nothing new; adding the other works.
+  assert.deepEqual(h.showCards('btn', [1]), []);
+  assert.deepEqual(h.showCards('btn', [0]), [btnHole[0]]);
+  assert.deepEqual(
+    h.getState('sb').players.find((p) => p.id === 'btn').shown,
+    btnHole
+  );
+
+  // The winner can show too, and junk indices are refused.
+  assert.equal(h.showCards('bb', [0, 1]).length, 2);
+  assert.throws(() => h.showCards('bb', [3]), /Pick a card/);
 });

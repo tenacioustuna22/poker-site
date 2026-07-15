@@ -46,6 +46,7 @@ export class Hand {
     this.ritVotes = null;
     this.ritTwice = false;
     this.sharedCount = 0;
+    this.shown = new Map();
 
     this.#start(straddle);
   }
@@ -333,7 +334,13 @@ export class Hand {
     return order;
   }
 
+  // The uncalled part of the final bet goes back to the winner's stack first,
+  // so the announced amount is only money other people put in (plus whatever
+  // of the winner's own bets got called — that money left them and came back).
+  // "Won 12.00" when 10.00 of it was your own returned raise isn't a win,
+  // it's a refund wearing a hat.
   #winByFolds() {
+    this.#refundUncalled();
     const winner = this.#unfoldedPlayers()[0];
     const total = this.#totalPot();
     winner.stack += total;
@@ -540,6 +547,23 @@ export class Hand {
     return this.phase === 'acting' ? this.players[this.actor]?.id ?? null : null;
   }
 
+  // Showing is a between-hands courtesy, never a mid-hand one: a folded
+  // player's cards are live information to anyone still betting. One card or
+  // both, the shower's choice — and irrevocable, like turning a card face up
+  // on felt. Returns the newly revealed codes so the dealer can call them.
+  showCards(playerId, indices) {
+    if (this.phase !== 'complete') throw new Error('You can show once the hand is over');
+    const p = this.players.find((x) => x.id === playerId);
+    if (!p || p.hole.length !== 2) throw new Error('You were not dealt into this hand');
+    const wanted = [...new Set(indices)].filter((i) => i === 0 || i === 1);
+    if (wanted.length === 0) throw new Error('Pick a card to show');
+    const already = this.shown.get(playerId) ?? new Set();
+    const fresh = wanted.filter((i) => !already.has(i));
+    for (const i of fresh) already.add(i);
+    this.shown.set(playerId, already);
+    return fresh.map((i) => cardToString(p.hole[i]));
+  }
+
   #labelFor(viewer) {
     if (!viewer || viewer.folded || viewer.hole.length !== 2) return null;
     const first = describeHand([...viewer.hole, ...this.board]);
@@ -581,6 +605,11 @@ export class Hand {
           p.id === viewerId || (this.phase === 'complete' && !p.folded && this.result?.reason === 'showdown')
             ? p.hole.map(cardToString)
             : null,
+        // What this player chose to show the table: per-slot, null for the
+        // card they kept down, so a one-card show renders as card + back.
+        shown: this.shown.has(p.id)
+          ? p.hole.map((c, i) => (this.shown.get(p.id).has(i) ? cardToString(c) : null))
+          : null,
       })),
       result: this.result,
     };
