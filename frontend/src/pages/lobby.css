@@ -220,16 +220,34 @@
   top: 1.5rem;
 }
 
+/* The money card. It used to be the one cream card in a dark rail — important
+   but glaring. Now it earns its rank the house way: darkest felt-navy body,
+   the strongest brass ring on the page, and the balance itself in gold. It
+   stands out by being the goldest thing in the lobby, not the brightest. */
 .rail-card {
-  background: var(--card);
-  color: var(--ink);
+  background: linear-gradient(180deg, rgba(29, 44, 66, 0.94), rgba(18, 26, 39, 0.92));
+  color: #E9E4D8;
   border-radius: 18px;
   padding: 1.4rem 1.4rem 1.25rem;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.5) inset,
+    0 1px 0 rgba(216, 178, 78, 0.22) inset,
     0 24px 48px -22px rgba(0, 0, 0, 0.65),
-    0 0 0 1px rgba(184, 145, 47, 0.12);
+    0 0 0 1px rgba(216, 178, 78, 0.4);
 }
+/* Scoped recolors only — these classes also appear inside cream modals,
+   which keep their ink-on-paper look. */
+.rail-card .rail-card__label { color: var(--sage); }
+.rail-card .rail-card__amount { color: var(--brass-bright); }
+.rail-card .rail-card__unit { color: var(--sage); }
+.rail-card .balance-card__member,
+.rail-card .balance-card__note { color: var(--sage); }
+.rail-card .member__start { color: var(--brass-bright); }
+.rail-card .member__cancel { color: var(--clay); }
+.rail-card .wallet__withdraw {
+  color: var(--sage);
+  text-decoration-color: rgba(146, 158, 178, 0.5);
+}
+.rail-card .wallet__withdraw:hover { color: #E9E4D8; }
 .rail-card__label {
   font-family: var(--font-mono);
   font-size: 0.64rem;
