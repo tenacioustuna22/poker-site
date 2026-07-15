@@ -780,3 +780,37 @@ test('cards can be shown to the table once the hand is over, one or both', () =>
   assert.equal(h.showCards('bb', [0, 1]).length, 2);
   assert.throws(() => h.showCards('bb', [3]), /Pick a card/);
 });
+
+// Both run-it-twice boards play for both players: every half-pot chops, and
+// nobody's stack moves by a cent. The chop math routes through the same
+// distribution as a single-run chop, but a double chop stacks two roundings
+// on top of each other, so it gets pinned explicitly.
+test('run it twice where both boards chop returns every stack unchanged', () => {
+  // HU deal order seat1 first: bb gets 2s 2d, button 3h 3c. Both runouts come
+  // broadway — the board plays twice, for both players.
+  const deck = rig('2s 3h 2d 3c  Th Js Qd Kc Ad  Td Jc Qh Ks Ac');
+  const h = new Hand({
+    players: [
+      { id: 'button_sb', stack: 200 },
+      { id: 'big_blind', stack: 200 },
+    ],
+    button: 0,
+    smallBlind: 10,
+    bigBlind: 20,
+    deck,
+  });
+  h.act('button_sb', { type: 'raise', to: 200 });
+  h.act('big_blind', { type: 'call' });
+  h.respondRit('button_sb', true);
+  h.respondRit('big_blind', true);
+  while (h.phase === 'runout') h.advanceRunout();
+
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.result.ranTwice, true);
+  assert.equal(stack(h, 'button_sb'), 200, 'a double chop moves nothing');
+  assert.equal(stack(h, 'big_blind'), 200);
+  assert.equal(h.result.pots.reduce((s, p) => s + p.amount, 0), 400);
+  for (const pot of h.result.pots) {
+    assert.deepEqual([...pot.winners].sort(), ['big_blind', 'button_sb'], 'every half-pot chopped');
+  }
+});
