@@ -927,6 +927,10 @@
   .lob__cols { padding: 1.1rem 1rem 2.2rem; gap: 1rem; }
   .lob__rail { display: contents; }
   .lob__rail > :first-child { order: -1; }
+  /* The invite code is a way into a game, so it rides right under the list
+     of games; stats and the leaderboard are reading material and drop below. */
+  .lob__rail > .stats-card,
+  .lob__rail > .lb { order: 1; }
   .lob__head { margin-bottom: 1rem; }
   .lob__head-note { font-size: 1.35rem; }
 }
