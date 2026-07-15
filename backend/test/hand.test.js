@@ -814,3 +814,36 @@ test('run it twice where both boards chop returns every stack unchanged', () => 
     assert.deepEqual([...pot.winners].sort(), ['big_blind', 'button_sb'], 'every half-pot chopped');
   }
 });
+
+// The 75/25: scoop one board, chop the other. The scooper takes their whole
+// half-pot plus half of the chopped one — three quarters all told.
+test('run it twice: scooping one board and chopping the other pays 75/25', () => {
+  // HU deal order seat1 first: b gets KK, a (button) gets AA. The first
+  // runout bricks — aces scoop that half. The second comes broadway, the
+  // board plays for both, and that half chops.
+  const deck = rig('Ks As Kd Ad  2c 7d 9h Jc 4s  Th Jd Qd Kc Ac');
+  const h = new Hand({
+    players: [
+      { id: 'a', stack: 200 },
+      { id: 'b', stack: 200 },
+    ],
+    button: 0,
+    smallBlind: 10,
+    bigBlind: 20,
+    deck,
+  });
+  h.act('a', { type: 'raise', to: 200 });
+  h.act('b', { type: 'call' });
+  h.respondRit('a', true);
+  h.respondRit('b', true);
+  while (h.phase === 'runout') h.advanceRunout();
+
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.result.ranTwice, true);
+  assert.equal(stack(h, 'a'), 300, 'the scooper takes 75% of the 400 pot');
+  assert.equal(stack(h, 'b'), 100, 'the chopper keeps their quarter');
+  assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 400);
+
+  const won = Object.fromEntries(h.result.winners.map((w) => [w.playerId, w.amount]));
+  assert.deepEqual(won, { a: 300, b: 100 });
+});
