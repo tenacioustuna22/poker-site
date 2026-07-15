@@ -406,6 +406,22 @@
   gap: 0.4rem;
   margin-top: 0.7rem;
 }
+.stats-card__history {
+  width: 100%;
+  margin-top: 0.8rem;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--sage);
+  background: transparent;
+  border: 0;
+  padding: 0.3rem;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(146, 158, 178, 0.5);
+  text-underline-offset: 3px;
+}
+.stats-card__history:hover { color: var(--ivory); }
+.stats-card__history:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .stats-card__cell {
   display: flex;
   flex-direction: column;

@@ -337,9 +337,10 @@ function JoinByCode({ token }) {
   );
 }
 
-function StatsCard({ token }) {
+function StatsCard({ token, user }) {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -379,6 +380,12 @@ function StatsCard({ token }) {
             <span className="stats-card__label" title="How often you reached showdown after seeing the flop">WTSD</span>
           </div>
         </div>
+      )}
+      <button type="button" className="stats-card__history" onClick={() => setHistoryOpen(true)}>
+        Hand history
+      </button>
+      {historyOpen && (
+        <HandHistoryModal token={token} user={user} onClose={() => setHistoryOpen(false)} />
       )}
     </div>
   );
@@ -674,7 +681,7 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
 
         <aside className="lob__rail">
           <BalanceCard token={token} user={user} onUser={onUser} />
-          <StatsCard token={token} />
+          <StatsCard token={token} user={user} />
           <LeaderboardCard token={token} user={user} />
           <JoinByCode token={token} />
         </aside>
