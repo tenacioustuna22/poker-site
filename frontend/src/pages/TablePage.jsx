@@ -110,19 +110,19 @@ function useNow(active) {
 }
 
 // The sizing slider still lands on the same small-blind notches, but the
-// thumb rides a spring toward the chosen value instead of teleporting: the
-// committed value (props.value) snaps instantly, only the rendered position
-// trails it with a little weight.
+// thumb decays toward the chosen value instead of teleporting: the committed
+// value (props.value) snaps instantly, only the rendered position trails it.
+// Exponential decay, not a spring — it leaves at full speed and eases into
+// the notch, where a spring winds up slowly and then lurches home.
 function SnapSlider({ min, max, step, value, onChange }) {
   const [pos, setPos] = useState(value);
-  const anim = useRef({ pos: value, vel: 0, raf: 0, last: 0 });
+  const anim = useRef({ pos: value, raf: 0, last: 0 });
 
   useEffect(() => {
     const a = anim.current;
     cancelAnimationFrame(a.raf);
     if (REDUCED_MOTION) {
       a.pos = value;
-      a.vel = 0;
       setPos(value);
       return;
     }
@@ -131,13 +131,11 @@ function SnapSlider({ min, max, step, value, onChange }) {
     const tick = (now) => {
       const dt = Math.min((now - a.last) / 1000, 1 / 30);
       a.last = now;
-      a.vel += (420 * (value - a.pos) - 34 * a.vel) * dt;
-      a.pos += a.vel * dt;
-      // Inside half a notch and slowing: land. Letting the exponential tail
-      // play out reads as the thumb crawling through the last few notches.
-      if (Math.abs(value - a.pos) < grid / 2 && Math.abs(a.vel) < grid * 12) {
+      a.pos += (value - a.pos) * (1 - Math.exp(-16 * dt));
+      // Inside half a notch: land. The remaining tail is sub-notch anyway,
+      // and letting it play out reads as the thumb crawling.
+      if (Math.abs(value - a.pos) < grid / 2) {
         a.pos = value;
-        a.vel = 0;
         setPos(value);
         return;
       }
