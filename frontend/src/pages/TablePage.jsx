@@ -109,6 +109,60 @@ function useNow(active) {
   return now;
 }
 
+// The sizing slider still lands on the same small-blind notches, but the
+// thumb rides a spring toward the chosen value instead of teleporting: the
+// committed value (props.value) snaps instantly, only the rendered position
+// trails it with a little weight.
+function SnapSlider({ min, max, step, value, onChange }) {
+  const [pos, setPos] = useState(value);
+  const anim = useRef({ pos: value, vel: 0, raf: 0, last: 0 });
+
+  useEffect(() => {
+    const a = anim.current;
+    cancelAnimationFrame(a.raf);
+    if (REDUCED_MOTION) {
+      a.pos = value;
+      a.vel = 0;
+      setPos(value);
+      return;
+    }
+    a.last = performance.now();
+    const grid = step > 0 ? step : 1;
+    const tick = (now) => {
+      const dt = Math.min((now - a.last) / 1000, 1 / 30);
+      a.last = now;
+      a.vel += (420 * (value - a.pos) - 34 * a.vel) * dt;
+      a.pos += a.vel * dt;
+      // Inside half a notch and slowing: land. Letting the exponential tail
+      // play out reads as the thumb crawling through the last few notches.
+      if (Math.abs(value - a.pos) < grid / 2 && Math.abs(a.vel) < grid * 12) {
+        a.pos = value;
+        a.vel = 0;
+        setPos(value);
+        return;
+      }
+      setPos(a.pos);
+      a.raf = requestAnimationFrame(tick);
+    };
+    a.raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(a.raf);
+  }, [value, step]);
+
+  return (
+    <input
+      className="dock__slider"
+      type="range"
+      min={min}
+      max={max}
+      step={step > 0 ? step : 1}
+      value={pos}
+      onChange={(e) => onChange(Number(e.target.value))}
+      aria-label="Bet size"
+      aria-valuenow={value}
+    />
+  );
+}
+
 const pct = (n, of) => (of > 0 ? `${Math.round((n / of) * 100)}%` : '—');
 
 function PlayerStats({ token, userId, nickname }) {
@@ -1219,15 +1273,12 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
               >
                 −
               </button>
-              <input
-                className="dock__slider"
-                type="range"
+              <SnapSlider
                 min={legal.raise.minTo}
                 max={legal.raise.maxTo}
                 step={st.smallBlind}
                 value={raiseAmount}
-                onChange={(e) => setAmount(Number(e.target.value))}
-                aria-label="Bet size"
+                onChange={setAmount}
               />
               <button
                 type="button"
