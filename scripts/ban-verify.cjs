@@ -126,6 +126,10 @@ async function waitFor(page, selector, timeout = 10000) {
   await adminPage.goto(APP, { waitUntil: 'domcontentloaded' });
   await adminPage.evaluate((t) => sessionStorage.setItem('token', t), host.token);
   await adminPage.goto(`${APP}/admin`, { waitUntil: 'networkidle0' });
+  // The Banned bucket starts collapsed; searching reaches into every bucket
+  // and forces them open, so the tag is only in the DOM after a search.
+  await waitFor(adminPage, 'input[aria-label="Search players"]');
+  await adminPage.type('input[aria-label="Search players"]', victim.user.username);
   await waitFor(adminPage, '.admin__tag--banned');
   console.log('PASS: the roster shows a banned tag');
   await adminPage.screenshot({ path: 'screenshots/admin-banned.png' });

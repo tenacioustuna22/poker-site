@@ -99,7 +99,13 @@ async function sit(page, name) {
   await a.screenshot({ path: 'screenshots/lobby.png' });
   console.log('saved lobby.png');
 
-  await a.evaluate(() => document.querySelector('.room-row').click());
+  // By name, not position — house tables hold the top of the lobby, so the
+  // first row is not necessarily table 1, where page B is headed.
+  await a.evaluate(() =>
+    [...document.querySelectorAll('.room-row')]
+      .find((r) => r.querySelector('.room-row__name').textContent === 'Small Stakes')
+      .click()
+  );
   await waitFor(a, '.oval');
   console.log('A on table page via lobby row');
   await b.goto(`${APP}/table/1`, { waitUntil: 'domcontentloaded' });
@@ -111,15 +117,17 @@ async function sit(page, name) {
   await a.screenshot({ path: 'screenshots/table-seated.png' });
   console.log('saved table-seated.png (pre-hand)');
 
-  // Straddle toggle round-trips through the server (it only fires 3-handed,
-  // which the engine tests cover; here we check the armed state renders).
-  const straddleBtn = () =>
-    [...document.querySelectorAll('.tbl__mini')].find((x) => x.textContent === 'Straddle');
-  await a.evaluate(`(${straddleBtn})().click()`);
-  await sleep(500);
-  const straddleArmed = await a.evaluate(`(${straddleBtn})().classList.contains('tbl__mini--on')`);
-  console.log(straddleArmed ? 'PASS: straddle toggle arms and reflects server state' : 'FAIL: straddle toggle');
-  await a.evaluate(`(${straddleBtn})().click()`);
+  // The straddle button lives on the seat bubble of the projected under-the-
+  // gun player, and a straddle needs three players — heads-up, no seat may
+  // offer it. (Arming and firing are covered by the engine tests.)
+  const straddleOffered = await a.evaluate(
+    () => document.querySelectorAll('.seat__straddleBtn').length
+  );
+  console.log(
+    straddleOffered === 0
+      ? 'PASS: heads-up, no seat offers a straddle'
+      : `FAIL: straddle offered heads-up (${straddleOffered} buttons)`
+  );
 
   // Wait for whichever player actually gets the turn (a hand may already be
   // mid-flight if a previous run left players seated).
@@ -143,18 +151,21 @@ async function sit(page, name) {
 
   await actorPage.bringToFront();
   await actorPage.screenshot({ path: 'screenshots/table-hand-a.png' });
-  const raised = await clickByText(actorPage, '.dock__actions .act', 'Raise to');
-  console.log(raised ? 'raised' : 'FAIL: no raise button');
+  // Raising is two steps now: the dock's Raise opens the sizer, and the
+  // sizer's brass button commits at the minimum it opens on.
+  const raised = await clickByText(actorPage, '.dock__actions .act', 'Raise');
+  console.log(raised ? 'opened the sizer' : 'FAIL: no raise button');
+  await waitFor(actorPage, '.sizer');
+  await clickByText(actorPage, '.sizer__confirm .act--brass', 'Raise to');
   await waitFor(actorPage, '.oval__result', 4000);
   console.log('PASS: pre-selected Check/Fold auto-folded to the raise');
   await actorPage.screenshot({ path: 'screenshots/table-result.png' });
 
-  // Chat is pinned open by default now. B closes theirs, A talks, B gets an
-  // unread badge, reopens, and reads it — plus the dealer's call of the pot
-  // that just ended.
-  await b.bringToFront();
-  await b.evaluate(() => document.querySelector('.chat__hide').click());
+  // Chat starts closed for everyone. A opens theirs and talks, B gets an
+  // unread badge on the closed toggle, opens, and reads it — plus the
+  // dealer's call of the pot that just ended.
   await a.bringToFront();
+  await a.evaluate(() => document.querySelector('.chat__toggle').click());
   await waitFor(a, '.chat__input');
   await a.type('.chat__input', 'gl everyone');
   await a.evaluate(() => document.querySelector('.chat__send').click());
@@ -195,8 +206,10 @@ async function sit(page, name) {
   await waitFor(ritWaiter, '.preselect__btn');
   await clickByText(ritWaiter, '.preselect__btn', 'Call any');
   await ritActor.bringToFront();
-  await ritActor.evaluate(() => document.querySelector('.dock__allin').click());
-  await clickByText(ritActor, '.dock__actions .act', 'Raise to');
+  await clickByText(ritActor, '.dock__actions .act', 'Raise');
+  await waitFor(ritActor, '.sizer');
+  await clickByText(ritActor, '.sizer__preset', 'ALL-IN');
+  await clickByText(ritActor, '.sizer__confirm .act--brass', 'Raise to');
 
   for (const p of [ritActor, ritWaiter]) {
     await p.bringToFront();
@@ -243,6 +256,9 @@ async function sit(page, name) {
   await a.goto(`${APP}/admin`, { waitUntil: 'networkidle0' });
   await waitFor(a, '.admin__grid');
   console.log('PASS: admin page lists players');
+  // Invites moved behind their own tab when the admin page grew sections.
+  await clickByText(a, '.admin__tab', 'Invites');
+  await waitFor(a, '.admin__newInvite');
   await a.evaluate(() => document.querySelector('.admin__newInvite').click());
   await waitFor(a, '.admin__freshCode b');
   const uiInvite = await a.evaluate(() => document.querySelector('.admin__freshCode b').textContent);
@@ -260,10 +276,12 @@ async function sit(page, name) {
   await c.type('input[placeholder="From the host"]', uiInvite);
   await c.evaluate(() => [...document.querySelectorAll('.submit')].find((x) => x.textContent.includes('Create account')).click());
   await waitFor(c, '.room-row', 8000);
+  // Non-members see the membership terms (one explicit month at a time),
+  // members see the deposit/withdrawal line.
   const gateNote = await c.evaluate(() => document.querySelector('.balance-card__note').textContent);
   console.log(
-    gateNote.includes('Ask the host')
-      ? 'PASS: invite-gated signup landed in the lobby, awaiting membership'
+    gateNote.includes('One month at a time')
+      ? 'PASS: invite-gated signup landed in the lobby, not yet a member'
       : `FAIL: fresh lobby note reads "${gateNote}"`
   );
 
