@@ -1244,9 +1244,17 @@
   .oval__ritcol { gap: 4px; }
   .dock__amount { width: 4.6rem; font-size: 0.85rem; }
   .tbl__myCards { top: 92%; }
-  /* Below the Show/Shown pills that hang off the cards' bottom edge — the
-     hand reading must never sit on top of the buttons that show cards. */
-  .tbl__myHand { top: 92%; margin-top: 0.95rem; transform: translate(-50%, 0); font-size: 0.56rem; }
+  /* Tucked right under the cards while the hand plays — any lower and it
+     sits on the player's own nametag bubble. */
+  .tbl__myHand { top: 92%; margin-top: 0.2rem; transform: translate(-50%, 0); font-size: 0.56rem; }
+  /* Once Show/Shown pills hang off the cards' bottom edge there is no room
+     left below (pills, then the player's own bubble), so the hand reading
+     hops to the open felt above the cards. 77px is the phone card height. */
+  .tbl__myCards:has(.tbl__showTag) + .tbl__myHand {
+    top: calc(92% - 77px);
+    margin-top: -0.4rem;
+    transform: translate(-50%, -100%);
+  }
   .seat__tag { white-space: nowrap; }
 
   .tbl__dock { min-height: 0; padding: 0.6rem 0.75rem 0.85rem; }
