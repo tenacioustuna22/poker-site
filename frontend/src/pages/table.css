@@ -644,16 +644,20 @@
 
 .tbl__myCards {
   position: absolute;
-  left: 50%;
-  top: 90.5%;
-  transform: translate(-50%, -100%);
+  /* Centered with auto margins and bottom-anchored — deliberately NOT with a
+     translate. A transform would make this a stacking context, and then the
+     whole block paints as one layer under the z-index-2 seats: the cards'
+     tuck behind the bubble would drag the Show/Shown pills down with it.
+     With no transform and no z-index, the cards (z auto) still slide under
+     the bubble, while the pills' own z-index lifts them above it — visible
+     and tappable at any window size. */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  bottom: 9.5%;
+  width: max-content;
   display: flex;
   gap: 0.3rem;
-  /* The translate above makes this a stacking context, so the whole block —
-     pills included — paints as one layer under the z-index-2 seats. That's
-     the intended tuck for the cards; anything that must stay visible has to
-     clear the bubble geometrically, not by z-index. */
-  z-index: 1;
   pointer-events: none;
 }
 .tbl__myCards .tbl__hole:first-child .pcard { transform: rotate(-6deg) translateY(2px); }
@@ -679,15 +683,10 @@
 .tbl__hole:not(:disabled) { cursor: pointer; }
 .tbl__hole:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 3px; border-radius: 8px; }
 
-/* Desktop: the pills ride the cards' TOP edge. The bottom edge tucks behind
-   the seat bubble (a stacking context the pills cannot escape), and how much
-   of it the bubble swallows depends on the window height — the top edge is
-   open felt at any size. Phones re-hang them off the bottom, where the
-   mobile layout keeps the cards clear of the bubble. */
 .tbl__showTag {
   position: absolute;
   left: 50%;
-  top: -0.55rem;
+  bottom: -0.55rem;
   transform: translateX(-50%);
   font-family: var(--font-mono);
   font-size: 0.55rem;
@@ -703,9 +702,6 @@
   transition: background 0.18s;
 }
 .tbl__hole:not(:disabled):hover .tbl__showTag { background: rgba(184, 145, 47, 0.22); }
-/* A folded player can show too: their FOLDED label steps up a row so the
-   two kinds of pill never share the cards' top edge. */
-.tbl__myCards:has(.tbl__showTag) .tbl__foldedTag { top: -2rem; }
 .tbl__hole--shown .tbl__showTag {
   color: var(--ink);
   background: linear-gradient(180deg, var(--brass-bright), var(--brass));
@@ -1255,11 +1251,7 @@
   .oval__board-slot { width: 55px; height: 77px; }
   .oval__ritcol { gap: 4px; }
   .dock__amount { width: 4.6rem; font-size: 0.85rem; }
-  .tbl__myCards { top: 92%; }
-  /* On the phone the cards sit clear of the bubble, so the pills go back to
-     hanging off the bottom edge — and FOLDED keeps its usual perch. */
-  .tbl__showTag { top: auto; bottom: -0.55rem; }
-  .tbl__myCards:has(.tbl__showTag) .tbl__foldedTag { top: -0.8rem; }
+  .tbl__myCards { bottom: 8%; }
   /* Tucked right under the cards while the hand plays — any lower and it
      sits on the player's own nametag bubble. */
   .tbl__myHand { top: 92%; margin-top: 0.2rem; transform: translate(-50%, 0); font-size: 0.56rem; }

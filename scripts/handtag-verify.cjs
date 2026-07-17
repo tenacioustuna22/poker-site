@@ -114,7 +114,7 @@ const tagBoxes = (page) =>
   // live, and where they once vanished beneath it.
   const pa = await open(alice.token, 390);
   const pb = await open(bob.token, 1280);
-  await pb.setViewport({ width: 1280, height: 620 });
+  await pb.setViewport({ width: 1280, height: 760 });
 
   await clickBtn(pa, 'Take this seat');
   await clickBtn(pa, 'Take seat');
@@ -163,11 +163,15 @@ const tagBoxes = (page) =>
     return { tags: tags.length, buried: buried.length, overlappingBubble: nearBubble.length };
   });
   check(
-    'desktop short window: Show pills stay on top of the nametag bubble',
-    pills.tags === 2 && pills.buried === 0,
+    'desktop short window: the pills geometrically overlap the bubble (the trap is armed)',
+    pills.tags === 2 && pills.overlappingBubble > 0,
     JSON.stringify(pills)
   );
-  console.log(`   (scenario exercised: ${pills.overlappingBubble} pill(s) geometrically over the bubble)`);
+  check(
+    'and every pill still wins the hit test — tappable, not buried',
+    pills.buried === 0,
+    JSON.stringify(pills)
+  );
   await pb.screenshot({ path: 'screenshots/desktop-show-pills.png' });
 
   await waitFor(pa, '.oval__result', 25000);
