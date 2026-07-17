@@ -109,8 +109,12 @@ const tagBoxes = (page) =>
     await p.goto(`${APP}/table/${table.id}`, { waitUntil: 'networkidle0' });
     return p;
   };
+  // pb is a deliberately short desktop window: the oval compresses until the
+  // nametag bubble overlaps the cards' bottom edge — where the Show pills
+  // live, and where they once vanished beneath it.
   const pa = await open(alice.token, 390);
   const pb = await open(bob.token, 1280);
+  await pb.setViewport({ width: 1280, height: 620 });
 
   await clickBtn(pa, 'Take this seat');
   await clickBtn(pa, 'Take seat');
@@ -139,6 +143,33 @@ const tagBoxes = (page) =>
   await pa.evaluate(() => [...document.querySelectorAll('.sizer__confirm .act--brass')][0].click());
   await myAction(pb, 'Call');
   await clickBtn(pa, 'Run it once');
+
+  // Mid-runout, desktop, short window: every Show pill must win the hit test
+  // against the nametag bubble — visible and tappable, not buried under it.
+  await pb.bringToFront();
+  await waitFor(pb, '.tbl__showTag');
+  const pills = await pb.evaluate(() => {
+    const bubble = document.querySelector('.seat--me .seat__bubble')?.getBoundingClientRect();
+    const tags = [...document.querySelectorAll('.tbl__myCards .tbl__showTag')];
+    const buried = tags.filter((t) => {
+      const r = t.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !(hit === t || t.contains(hit) || t.closest('.tbl__hole')?.contains(hit));
+    });
+    const nearBubble = tags.filter((t) => {
+      const r = t.getBoundingClientRect();
+      return bubble && r.left < bubble.right && r.right > bubble.left && r.top < bubble.bottom && r.bottom > bubble.top;
+    });
+    return { tags: tags.length, buried: buried.length, overlappingBubble: nearBubble.length };
+  });
+  check(
+    'desktop short window: Show pills stay on top of the nametag bubble',
+    pills.tags === 2 && pills.buried === 0,
+    JSON.stringify(pills)
+  );
+  console.log(`   (scenario exercised: ${pills.overlappingBubble} pill(s) geometrically over the bubble)`);
+  await pb.screenshot({ path: 'screenshots/desktop-show-pills.png' });
+
   await waitFor(pa, '.oval__result', 25000);
   await pa.bringToFront();
   await sleep(400);
