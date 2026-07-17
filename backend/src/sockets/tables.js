@@ -259,6 +259,10 @@ export function attachTableSockets(io, manager) {
       await manager.sitIn(tableId, userId);
     });
 
+    handle('table:sitOut', async (tableId, { on }) => {
+      await manager.sitOut(tableId, userId, Boolean(on));
+    });
+
     handle('table:straddle', async (tableId, { on }) => {
       await manager.setStraddle(tableId, userId, Boolean(on));
     });

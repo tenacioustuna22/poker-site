@@ -174,9 +174,9 @@ const check = (label, ok, detail = '') => {
     `saw ${JSON.stringify(timeBank)}`
   );
   check(
-    'extra time still only unlocks in the final seconds',
-    timeBank?.disabled === true,
-    'it should be locked out with a full clock still running'
+    'extra time is pressable on a base clock — 15s is already inside the press window',
+    timeBank?.disabled === false,
+    'the button only locks while the clock is above 15 seconds (big-pot bonus time)'
   );
 
   const labels = await live.evaluate(() =>

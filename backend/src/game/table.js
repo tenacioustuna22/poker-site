@@ -49,6 +49,7 @@ export class Table {
       connected: false,
       pendingLeave: false,
       straddleNext: false,
+      sitOutNext: false,
       owesBlind: false,
       timedOut: false,
     };
@@ -72,6 +73,7 @@ export class Table {
       connected: true,
       pendingLeave: false,
       straddleNext: false,
+      sitOutNext: false,
       // Joining a game already under way costs a big blind up front, the
       // same as coming back after the blinds passed you by.
       owesBlind: this.button !== -1,
@@ -108,6 +110,7 @@ export class Table {
     if (!seat) throw new Error('Not seated at this table');
     if (seat.chips < this.bigBlind) throw new Error('Add chips to get dealt back in');
     seat.timedOut = false;
+    seat.sitOutNext = false;
     this.#sitIn(seat);
   }
 
@@ -117,6 +120,20 @@ export class Table {
     const seat = this.seats[this.#seatOf(userId)];
     if (!seat) throw new Error('Not seated at this table');
     seat.straddleNext = Boolean(on);
+  }
+
+  // The player's own sit-out, usually to add chips: immediate when they're
+  // between hands, otherwise queued for the boundary — mid-hand their chips
+  // are in the pot, so they play the hand out first.
+  sitOut(userId, on) {
+    const seat = this.seats[this.#seatOf(userId)];
+    if (!seat) throw new Error('Not seated at this table');
+    if (!on) {
+      seat.sitOutNext = false;
+      return;
+    }
+    if (this.#inRunningHand(userId)) seat.sitOutNext = true;
+    else this.#sitOut(seat);
   }
 
   // Coming back to the table before the hand ends reclaims a seat that a
@@ -158,8 +175,11 @@ export class Table {
     if (seat.chips + amount > this.maxBuyIn) {
       throw new Error(`Stack cannot exceed the maximum buy-in of ${this.maxBuyIn}`);
     }
+    // Re-activate a player who was sat out only for being short; a deliberate
+    // sit-out survives the top-up — coming back is its own button.
+    const wasShort = seat.chips < this.bigBlind;
     seat.chips += amount;
-    if (seat.chips >= this.bigBlind) this.#sitIn(seat);
+    if (wasShort && seat.chips >= this.bigBlind) this.#sitIn(seat);
   }
 
   leave(userId) {
@@ -357,9 +377,13 @@ export class Table {
       const seat = this.seats[idx];
       seat.chips = p.stack;
       // A timed-out clock means an empty chair: sit them out until they ask
-      // back in, so the table isn't held hostage hand after hand.
-      if (seat.chips < this.bigBlind || !seat.connected || seat.timedOut) this.#sitOut(seat);
+      // back in, so the table isn't held hostage hand after hand. A requested
+      // sit-out lands here too — the hand they were in is over.
+      if (seat.chips < this.bigBlind || !seat.connected || seat.timedOut || seat.sitOutNext) {
+        this.#sitOut(seat);
+      }
       seat.timedOut = false;
+      seat.sitOutNext = false;
       if (seat.pendingLeave) {
         this.seats[idx] = null;
         this.settlements.push({ userId: p.id, chips: p.stack });
@@ -401,6 +425,7 @@ export class Table {
           nickname: s.nickname,
           chips: hp ? hp.stack : s.chips,
           sittingOut: s.sittingOut,
+          sitOutNext: s.sitOutNext ?? false,
           connected: s.connected,
           inHand: hp !== null && !hp.folded,
           straddleNext: s.straddleNext ?? false,

@@ -1244,7 +1244,9 @@
   .oval__ritcol { gap: 4px; }
   .dock__amount { width: 4.6rem; font-size: 0.85rem; }
   .tbl__myCards { top: 92%; }
-  .tbl__myHand { top: 93%; margin-top: 0; font-size: 0.56rem; }
+  /* Below the Show/Shown pills that hang off the cards' bottom edge — the
+     hand reading must never sit on top of the buttons that show cards. */
+  .tbl__myHand { top: 92%; margin-top: 0.95rem; transform: translate(-50%, 0); font-size: 0.56rem; }
   .seat__tag { white-space: nowrap; }
 
   .tbl__dock { min-height: 0; padding: 0.6rem 0.75rem 0.85rem; }

@@ -553,12 +553,19 @@ export class Hand {
     return this.phase === 'acting' ? this.players[this.actor]?.id ?? null : null;
   }
 
-  // Showing is a between-hands courtesy, never a mid-hand one: a folded
-  // player's cards are live information to anyone still betting. One card or
-  // both, the shower's choice — and irrevocable, like turning a card face up
-  // on felt. Returns the newly revealed codes so the dealer can call them.
+  // The live pot as the table sees it — the clock scales with it.
+  get pot() {
+    return this.#totalPot();
+  }
+
+  // Showing is a courtesy for when the betting is over, never before: a
+  // player's cards are live information to anyone still able to bet. Once
+  // everyone is all-in (the run-it-twice offer and the runout) or the hand is
+  // complete, nothing can be influenced — show away. One card or both, the
+  // shower's choice — and irrevocable, like turning a card face up on felt.
+  // Returns the newly revealed codes so the dealer can call them.
   showCards(playerId, indices) {
-    if (this.phase !== 'complete') throw new Error('You can show once the hand is over');
+    if (this.phase === 'acting') throw new Error('You can show once the betting is over');
     const p = this.players.find((x) => x.id === playerId);
     if (!p || p.hole.length !== 2) throw new Error('You were not dealt into this hand');
     const wanted = [...new Set(indices)].filter((i) => i === 0 || i === 1);

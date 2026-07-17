@@ -291,7 +291,7 @@ function CreateGameModal({ token, user, onClose }) {
           <button type="button" className="chip-btn" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button className="chip-btn chip-btn--brass" type="submit" disabled={busy || !ready}>
+          <button className="chip-btn chip-btn--brass create__submit" type="submit" disabled={busy || !ready}>
             {busy ? 'Setting up…' : 'Create game'}
           </button>
         </div>

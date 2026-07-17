@@ -340,14 +340,16 @@ function AmountModal({ title, note, min, max, initial, submitLabel, onSubmit, on
 // The shot clock: the actor's countdown, big enough to see from across the
 // room, riding just above the action dock — outside the felt, never under a
 // thumb. The seconds numeral and a draining fuse-bar go ember-red for the
-// final five, exactly when the +15s button beside them unlocks: time and the
-// way to buy more of it live in the same place.
+// final five. The extra-time button winds the clock back up to 15 seconds —
+// never past it, so it only unlocks once you're under 15 — from a budget of
+// four presses that refills each hand.
 function TurnClock({ acting, secondsLeft, remainingMs, busy, onTime }) {
   const frac = acting.total > 0 ? Math.max(0, Math.min(1, remainingMs / acting.total)) : 0;
   const low = secondsLeft <= 5;
+  const presses = Math.floor((acting.bank ?? 0) / 15000);
   return (
     <div
-      className={`turnclock ${low && !acting.timeBank ? 'turnclock--low' : ''}`}
+      className={`turnclock ${low ? 'turnclock--low' : ''}`}
       role="timer"
       aria-label={`${secondsLeft} seconds to act${acting.timeBank ? ' (extra time)' : ''}`}
     >
@@ -358,15 +360,15 @@ function TurnClock({ acting, secondsLeft, remainingMs, busy, onTime }) {
       <span className="turnclock__track" aria-hidden="true">
         <span className="turnclock__fill" style={{ width: `${frac * 100}%` }} />
       </span>
-      {onTime && acting.bank >= 15000 && (
+      {onTime && presses > 0 && (
         <button
           type="button"
           className="dock__time turnclock__bank"
-          disabled={busy || secondsLeft > 5}
+          disabled={busy || secondsLeft > 15}
           title={
-            secondsLeft > 5
-              ? `Available in the final 5 seconds — ${Math.floor(acting.bank / 1000)}s of extra time left`
-              : `${Math.floor(acting.bank / 1000)}s of extra time left`
+            secondsLeft > 15
+              ? `Winds the clock back up to 15s once you're under 15 — ${presses} press${presses === 1 ? '' : 'es'} left this hand`
+              : `Back up to 15s — ${presses} press${presses === 1 ? '' : 'es'} left this hand`
           }
           onClick={onTime}
         >
@@ -824,6 +826,21 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
           )}
           {seated && (
             <>
+              {!sitOut && (
+                <button
+                  type="button"
+                  className="tbl__mini"
+                  aria-pressed={st.seats[mySeatIdx].sitOutNext}
+                  title={
+                    st.seats[mySeatIdx].sitOutNext
+                      ? "You'll sit out after this hand — click to stay in"
+                      : 'Skip the next hand — handy for adding chips'
+                  }
+                  onClick={() => send('table:sitOut', { on: !st.seats[mySeatIdx].sitOutNext })}
+                >
+                  {st.seats[mySeatIdx].sitOutNext ? 'Stay in' : 'Sit out'}
+                </button>
+              )}
               <button
               type="button"
               className="tbl__mini"
@@ -1042,7 +1059,9 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
             <div className={`tbl__myCards ${me.folded ? 'tbl__myCards--folded' : ''}`}>
               {me.folded && <span className="tbl__foldedTag">Folded</span>}
               {[0, 1].map((i) => {
-                const canShow = hand.phase === 'complete';
+                // Betting over = safe to show: the all-in runout (and the
+                // run-it-twice offer) count, not just the finished hand.
+                const canShow = hand.phase !== 'acting';
                 const isShown = Boolean(me.shown?.[i]);
                 return (
                   <button

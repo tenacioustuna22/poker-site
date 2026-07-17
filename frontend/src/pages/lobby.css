@@ -297,6 +297,12 @@
   background: linear-gradient(180deg, var(--brass-bright), var(--brass));
   border: 0;
 }
+/* The one button that commits a whole game deserves a real target,
+   especially on a phone. */
+.create__submit {
+  padding: 0.85rem 0.4rem;
+  font-size: 1rem;
+}
 .rail-card__custom {
   display: grid;
   grid-template-columns: 1fr auto;

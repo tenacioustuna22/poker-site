@@ -126,6 +126,9 @@ async function openPage(browser, token, tableId) {
 
   // ---- The shot clock ----
   await waitFor(pa, '.turnclock', 20000);
+  // The clock ticks on a 200ms interval; right at appearance it can still
+  // read one second high, which keeps +15s locked for a beat. Let it settle.
+  await sleep(700);
   const clock = await pa.evaluate(() => {
     const c = document.querySelector('.turnclock');
     const dock = document.querySelector('.tbl__dock');
@@ -143,7 +146,10 @@ async function openPage(browser, token, tableId) {
   });
   check('the shot clock shows big seconds and a fuse bar', /^\d+s$/.test(clock.secs) && clock.fill, JSON.stringify(clock));
   check('it rides above the dock, off the button row', clock.aboveDock && clock.width > 250, JSON.stringify(clock));
-  check('+15s sits beside the clock, locked until the final seconds', clock.bankThere && clock.bankLocked === true);
+  check(
+    '+15s sits beside the clock, ready — a 15s base clock is already inside the press window',
+    clock.bankThere && clock.bankLocked === false
+  );
   const bobHasClock = await pb.evaluate(() => Boolean(document.querySelector('.turnclock')));
   check("the clock is the actor's, not everyone's", !bobHasClock);
 

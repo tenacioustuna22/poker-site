@@ -749,13 +749,14 @@ test('players posting a real blind this hand never ante on top', () => {
   assert.equal(h.getState().players.find((p) => p.id === 'bb').deadBlind, false);
 });
 
-// Showing cards is a between-hands courtesy: refused while the hand runs,
-// open to anyone dealt in once it completes — folded players especially,
-// since the dimmed cards in their corner are exactly what they'll want to
-// flash. One card or both, and only the chosen slots go out to the table.
+// Showing cards is a courtesy for when the betting is over: refused while
+// anyone can still bet, open to anyone dealt in once it completes — folded
+// players especially, since the dimmed cards in their corner are exactly
+// what they'll want to flash. One card or both, and only the chosen slots
+// go out to the table.
 test('cards can be shown to the table once the hand is over, one or both', () => {
   const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
-  assert.throws(() => h.showCards('btn', [0]), /once the hand is over/);
+  assert.throws(() => h.showCards('btn', [0]), /once the betting is over/);
   h.act('btn', { type: 'fold' });
   h.act('sb', { type: 'fold' });
   assert.equal(h.phase, 'complete');
@@ -779,6 +780,37 @@ test('cards can be shown to the table once the hand is over, one or both', () =>
   // The winner can show too, and junk indices are refused.
   assert.equal(h.showCards('bb', [0, 1]).length, 2);
   assert.throws(() => h.showCards('bb', [3]), /Pick a card/);
+});
+
+// Once everyone is all-in nothing can be influenced, so showing opens up
+// before the board finishes: through the run-it-twice offer and the runout,
+// not just the completed hand.
+test('all-in players can show before the runout finishes', () => {
+  const h = new Hand({
+    players: [
+      { id: 'button_sb', stack: 2000 },
+      { id: 'bb', stack: 2000 },
+    ],
+    button: 0,
+    smallBlind: 10,
+    bigBlind: 20,
+  });
+  h.act('button_sb', { type: 'raise', to: 2000 });
+  h.act('bb', { type: 'call' });
+  assert.equal(h.phase, 'ritOffer');
+
+  const bbHole = h.getState('bb').players.find((p) => p.id === 'bb').hole;
+  assert.deepEqual(h.showCards('bb', [0]), [bbHole[0]], 'showing opens with the all-in');
+  assert.deepEqual(
+    h.getState('button_sb').players.find((p) => p.id === 'bb').shown,
+    [bbHole[0], null],
+    'the shown card reaches the other player mid-offer'
+  );
+
+  h.resolveRitTimeout();
+  assert.equal(h.phase, 'runout');
+  assert.equal(h.showCards('bb', [1]).length, 1, 'and stays open through the runout');
+  while (h.phase !== 'complete') h.advanceRunout();
 });
 
 // Both run-it-twice boards play for both players: every half-pot chops, and

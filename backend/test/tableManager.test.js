@@ -198,11 +198,11 @@ test('table state exposes the action clock while someone is on it', async () => 
   m.stop();
 });
 
-test('the +15s button extends the clock from a finite bank; timeout auto-acts', async () => {
+test('the extra-time button winds the clock back to one chunk, from a finite bank; timeout auto-acts', async () => {
   const m = new TableManager({
     nextHandDelayMs: 25,
-    actionTimeoutMs: 150,
-    disconnectedTimeoutMs: 150,
+    actionTimeoutMs: 400,
+    disconnectedTimeoutMs: 400,
     timeBankMs: 240,
     timeBankChunkMs: 120,
   });
@@ -219,25 +219,37 @@ test('the +15s button extends the clock from a finite bank; timeout auto-acts', 
   assert.equal(m.state(tableId, actor).acting.bank, 240, 'full bank to start');
   await assert.rejects(m.useTimeBank(tableId, other), /Not your turn/);
 
-  const before = m.state(tableId, actor).acting.deadline;
+  // Above a chunk of time left, a press is refused and costs nothing.
+  await assert.rejects(m.useTimeBank(tableId, actor), /already have that much time/);
+  assert.equal(m.state(tableId, actor).acting.bank, 240, 'the refused press is free');
+
+  await until(() => m.state(tableId, actor).acting.deadline - Date.now() < 120);
   await m.useTimeBank(tableId, actor);
   const after = m.state(tableId, actor).acting;
-  assert.ok(after.deadline >= before + 100, 'deadline pushed out by the chunk');
+  const remaining = after.deadline - Date.now();
+  assert.ok(remaining <= 120, `wound back up to the chunk, never past it (${remaining}ms)`);
+  assert.equal(after.total, 120, 'the fuse bar restarts at the chunk');
   assert.equal(after.timeBank, true);
   assert.equal(after.bank, 120, 'chunk spent from the bank');
   assert.equal(table.hand.currentActorId(), actor, 'still their turn');
 
-  // With no further presses the clock runs out and the auto-act fires.
+  // Second press spends the rest of the bank; a third has nothing to spend.
+  await until(() => m.state(tableId, actor).acting.deadline - Date.now() < 120);
+  await m.useTimeBank(tableId, actor);
+  assert.equal(m.state(tableId, actor).acting.bank, 0, 'bank empty for this hand');
+  await until(() => m.state(tableId, actor).acting.deadline - Date.now() < 120);
+  await assert.rejects(m.useTimeBank(tableId, actor), /No extra time left this hand/);
+
+  // With no presses left the clock runs out and the auto-act fires.
   await until(() => !table.handRunning() || table.hand.currentActorId() !== actor, 3000);
   m.stop();
 });
 
-test('the +15s button is locked out until the final seconds of the clock', async () => {
+test('a bigger pot buys a longer base clock, tiered by big blinds', async () => {
   const m = new TableManager({
     nextHandDelayMs: 25,
-    actionTimeoutMs: 1000,
+    actionTimeoutMs: 150,
     disconnectedTimeoutMs: 150,
-    timeBankAvailableMs: 200,
   });
   await m.init();
   managers.push(m);
@@ -246,17 +258,19 @@ test('the +15s button is locked out until the final seconds of the clock', async
   await m.setPresence(tableId, alice, true);
   await m.setPresence(tableId, bob, true);
   await until(() => table.hand !== null && table.hand.phase === 'acting');
+
+  // Blinds only: a small pot gets the plain base clock.
+  assert.equal(m.state(tableId, alice).acting.total, 150, 'no bonus on a small pot');
+
+  // A big raise crosses the 20-blind tier: the caller's clock grows by 10s.
+  // (Blinds here are 10/20, so raising to 500 makes the pot 520 = 26 bb.)
   const actor = table.hand.currentActorId();
-
-  await assert.rejects(
-    m.useTimeBank(tableId, actor),
-    /final seconds/,
-    'plenty of time left on the clock — the button should be locked'
+  await m.act(tableId, actor, { type: 'raise', to: 500 });
+  assert.equal(
+    m.state(tableId, alice).acting.total,
+    10150,
+    'the 20-blind tier adds ten seconds to the base'
   );
-
-  await until(() => m.state(tableId, actor).acting.deadline - Date.now() <= 200);
-  await m.useTimeBank(tableId, actor);
-  assert.equal(m.state(tableId, actor).acting.timeBank, true, 'accepted once inside the window');
   m.stop();
 });
 

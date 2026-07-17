@@ -41,7 +41,6 @@ export class TableManager {
     nextHandDelayMs = 4000,
     timeBankMs = 60000,
     timeBankChunkMs = 15000,
-    timeBankAvailableMs = 5000,
     ritOfferMs = 12000,
     runoutStepMs = 1600,
     emptyRoomGraceMs = 5 * 60000,
@@ -54,7 +53,6 @@ export class TableManager {
     this.nextHandDelayMs = nextHandDelayMs;
     this.timeBankMs = timeBankMs;
     this.timeBankChunkMs = timeBankChunkMs;
-    this.timeBankAvailableMs = timeBankAvailableMs;
     this.ritOfferMs = ritOfferMs;
     this.runoutStepMs = runoutStepMs;
     this.emptyRoomGraceMs = emptyRoomGraceMs;
@@ -149,6 +147,16 @@ export class TableManager {
     const table = this.#get(tableId);
     return this.#run(tableId, async () => {
       table.sitIn(userId);
+      await this.#postProcess(table);
+    });
+  }
+
+  // A requested sit-out mid-hand is only a flag until the boundary, but it can
+  // also land between hands — either way the timers get a fresh look.
+  sitOut(tableId, userId, on) {
+    const table = this.#get(tableId);
+    return this.#run(tableId, async () => {
+      table.sitOut(userId, on);
       await this.#postProcess(table);
     });
   }
@@ -540,7 +548,18 @@ export class TableManager {
     });
   }
 
-  // The +15s button: manual, deliberate, and finite — no automatic dipping.
+  // Big decisions get a longer leash: the base clock grows with the pot,
+  // measured in big blinds so the tiers mean the same thing at every stake.
+  #decisionMs(table) {
+    const potBB = table.bigBlind > 0 ? table.hand.pot / table.bigBlind : 0;
+    const bonus = potBB >= 100 ? 30000 : potBB >= 50 ? 20000 : potBB >= 20 ? 10000 : 0;
+    return this.actionTimeoutMs + bonus;
+  }
+
+  // The extra-time button: manual, deliberate, and finite. A press winds the
+  // clock back up to exactly one chunk — never past it, so pressing early
+  // buys nothing and the only way to maximize time is to press near zero.
+  // The bank refills every hand.
   useTimeBank(tableId, userId) {
     const table = this.#get(tableId);
     return this.#run(tableId, async () => {
@@ -549,14 +568,14 @@ export class TableManager {
       }
       const clock = this.actionDeadlines.get(tableId);
       const remaining = Math.max(0, (clock?.deadline ?? Date.now()) - Date.now());
-      if (remaining > this.timeBankAvailableMs) {
-        throw new Error('Extra time is only available in the final seconds of the clock');
+      if (remaining >= this.timeBankChunkMs) {
+        throw new Error('You already have that much time on the clock');
       }
       const key = this.#bankKey(tableId, userId);
       const bank = this.timeBanks.get(key) ?? this.timeBankMs;
-      if (bank < this.timeBankChunkMs) throw new Error('No extra time left');
+      if (bank < this.timeBankChunkMs) throw new Error('No extra time left this hand');
       this.timeBanks.set(key, bank - this.timeBankChunkMs);
-      this.#armTimers(table, true, remaining + this.timeBankChunkMs);
+      this.#armTimers(table, true, this.timeBankChunkMs);
       this.onChange?.(tableId);
     });
   }
@@ -688,7 +707,7 @@ export class TableManager {
       const delay = usingBank
         ? bankDelay
         : table.getSeat(actorId)?.connected
-          ? this.actionTimeoutMs
+          ? this.#decisionMs(table)
           : this.disconnectedTimeoutMs;
       this.actionDeadlines.set(table.id, {
         deadline: Date.now() + delay,
@@ -751,6 +770,10 @@ export class TableManager {
           if (this.draining || isHalted() || isPaused() || table.pausedAt || !table.canStartHand())
             return;
           table.startHand();
+          // A fresh hand refills every seat's extra-time budget.
+          for (const s of table.seats) {
+            if (s) this.timeBanks.delete(this.#bankKey(table.id, s.userId));
+          }
           await this.#postProcess(table);
         }).catch((err) => log.error({ tableId: table.id, err: err.message }, 'startHand failed'));
       }, this.nextHandDelayMs);

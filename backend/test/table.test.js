@@ -201,6 +201,53 @@ test('addChips tops up between hands and re-activates a busted player', () => {
   assert.throws(() => t.addChips('alice', 100), /during a hand/);
 });
 
+// The player's own sit-out exists to open the top-up window without leaving
+// the table: mid-hand it queues for the boundary (their chips are in the
+// pot), between hands it lands immediately.
+test('a requested sit-out waits for the hand boundary, then opens top-ups', () => {
+  const t = makeTable();
+  seatThree(t);
+  t.startHand();
+
+  t.sitOut('alice', true);
+  const seat = t.seats[0];
+  assert.equal(seat.sittingOut, false, 'still dealt into the hand they are in');
+  assert.equal(t.state('alice').seats[0].sitOutNext, true, 'queued for the boundary');
+  assert.throws(() => t.addChips('alice', 100), /during a hand/);
+
+  // Changing their mind before the boundary costs nothing.
+  t.sitOut('alice', false);
+  assert.equal(seat.sitOutNext, false);
+  t.sitOut('alice', true);
+
+  while (t.hand.phase === 'acting') {
+    const actor = t.hand.currentActorId();
+    const legal = t.hand.legalActions(actor);
+    t.act(actor, legal.check ? { type: 'check' } : { type: 'fold' });
+  }
+  assert.equal(t.hand.phase, 'complete');
+  assert.equal(seat.sittingOut, true, 'sat out at the boundary');
+  assert.equal(seat.sitOutNext, false, 'the request is spent');
+
+  t.addChips('alice', 500);
+  assert.equal(seat.chips, 2500, 'the whole point: chips go in while sitting out');
+
+  t.startHand();
+  assert.equal(t.hand.players.some((p) => p.id === 'alice'), false, 'skipped while out');
+  t.sitIn('alice');
+  assert.equal(seat.sittingOut, false, 'dealt back in on request');
+
+  while (t.hand.phase === 'acting') {
+    const actor = t.hand.currentActorId();
+    const legal = t.hand.legalActions(actor);
+    t.act(actor, legal.check ? { type: 'check' } : { type: 'fold' });
+  }
+
+  // Between hands there is no boundary to wait for.
+  t.sitOut('bob', true);
+  assert.equal(t.seats[1].sittingOut, true, 'immediate between hands');
+});
+
 test('mid-hand state shows live stacks from the hand', () => {
   const t = makeTable();
   seatThree(t);
