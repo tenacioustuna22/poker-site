@@ -24,7 +24,10 @@ export const login = (username, password, code) =>
 
 export const getMe = (token) => request('/api/users/me', { token });
 
-export const getTables = (token) => request('/api/tables', { token });
+// Without a token these fall back to the public, read-only shop-window
+// endpoints — same shapes, minus anything that identifies a player.
+export const getTables = (token) =>
+  request(token ? '/api/tables' : '/api/public/tables', { token });
 
 export const getStakes = (token) => request('/api/tables/stakes', { token });
 
@@ -38,7 +41,8 @@ export const getPlayerStats = (token, playerId) =>
 export const setStatsPublic = (token, on) =>
   request('/api/users/me/stats-public', { method: 'POST', body: { on }, token });
 
-export const getLeaderboard = (token) => request('/api/users/leaderboard', { token });
+export const getLeaderboard = (token) =>
+  request(token ? '/api/users/leaderboard' : '/api/public/leaderboard', { token });
 
 export const createTable = (token, body) =>
   request('/api/tables', { method: 'POST', body, token });

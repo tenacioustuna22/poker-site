@@ -68,10 +68,14 @@ export default function App() {
     );
   }
 
+  // Anyone may walk the floor: the lobby and the tables render in a
+  // read-only guest mode without a token. Signing in lives at /login, and
+  // playing — or anything else with a name or a chip attached — requires it.
   return (
     <Routes>
+      <Route path="/" element={<Navigate to="/lobby" replace />} />
       <Route
-        path="/"
+        path="/login"
         element={token ? <Navigate to="/lobby" replace /> : <Landing onAuthed={handleAuthed} />}
       />
       <Route path="/reset" element={<ResetPage />} />
@@ -90,14 +94,14 @@ export default function App() {
               }}
             />
           ) : (
-            <Navigate to="/" replace />
+            <Lobby token={null} user={null} onUser={() => {}} onSignOut={() => {}} onToken={() => {}} />
           )
         }
       />
       <Route
         path="/admin"
         element={
-          token && user ? <AdminPage token={token} user={user} /> : <Navigate to="/" replace />
+          token && user ? <AdminPage token={token} user={user} /> : <Navigate to="/login" replace />
         }
       />
       <Route
@@ -115,7 +119,13 @@ export default function App() {
               }}
             />
           ) : (
-            <Navigate to="/" replace />
+            <TablePage
+              token={null}
+              user={{ id: -1, username: null, token_balance: 0 }}
+              onUser={() => {}}
+              onSignOut={() => {}}
+              onToken={() => {}}
+            />
           )
         }
       />

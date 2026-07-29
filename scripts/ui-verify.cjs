@@ -269,7 +269,7 @@ async function sit(page, name) {
   const c = await (await browser.createBrowserContext()).newPage();
   await c.setViewport({ width: 1280, height: 800 });
   await c.bringToFront();
-  await c.goto(APP, { waitUntil: 'networkidle0' });
+  await c.goto(`${APP}/login`, { waitUntil: "networkidle0" });
   await clickByText(c, '.seg__btn', 'Create account');
   await c.type('input[autocomplete="username"]', freshName);
   await c.type('input[autocomplete="new-password"]', 'password-fresh');
@@ -328,7 +328,7 @@ async function sit(page, name) {
   const d = await (await browser.createBrowserContext()).newPage();
   await d.setViewport({ width: 1280, height: 800 });
   await d.bringToFront();
-  await d.goto(APP, { waitUntil: 'networkidle0' });
+  await d.goto(`${APP}/login`, { waitUntil: "networkidle0" });
   await clickByText(d, '.card__link', 'Forgot your password?');
   await waitFor(d, 'input[autocomplete="username"]');
   await d.type('input[autocomplete="username"]', freshName);
@@ -359,7 +359,7 @@ async function sit(page, name) {
   await d.type('input[autocomplete="new-password"]', 'password-reset1');
   await clickByText(d, '.submit', 'Set new password');
   await waitFor(d, 'a.submit--ghost');
-  await d.goto(APP, { waitUntil: 'networkidle0' });
+  await d.goto(`${APP}/login`, { waitUntil: "networkidle0" });
   await d.type('input[autocomplete="username"]', freshName);
   await d.type('input[autocomplete="current-password"]', 'password-reset1');
   await clickByText(d, '.submit', 'Sign in');

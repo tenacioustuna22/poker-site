@@ -243,6 +243,19 @@ body {
   text-align: center;
   margin: 1.2rem 0 0;
 }
+/* The door back onto the floor — guests may browse without signing in. */
+.hero__peek { margin: 1.6rem 0 0; }
+.hero__peek a {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  color: var(--sage);
+  text-decoration: underline dotted rgba(146, 158, 178, 0.5);
+  text-underline-offset: 4px;
+}
+.hero__peek a:hover { color: var(--brass-bright); }
+.hero__peek a:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 3px; }
+
 .card__link {
   font-size: 0.82rem;
   color: var(--ink-dim);

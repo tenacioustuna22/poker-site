@@ -13,6 +13,9 @@ function Hero() {
       <h1 className="hero__title">
         The house<br />takes nothing.
       </h1>
+      <p className="hero__peek">
+        <Link to="/lobby">‹ Back to the tables</Link>
+      </p>
     </div>
   );
 }

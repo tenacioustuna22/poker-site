@@ -16,6 +16,34 @@
   color: var(--sage);
 }
 
+/* A refused door: the join failed and there is no table to draw. */
+.tbl__blocked {
+  position: relative;
+  z-index: 1;
+  margin: auto;
+  text-align: center;
+}
+.tbl__blocked-msg {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--ivory);
+  margin: 0 0 1rem;
+}
+.tbl__blocked-links {
+  display: flex;
+  justify-content: center;
+  gap: 1.4rem;
+  margin: 0;
+}
+.tbl__blocked-links a {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--brass-bright);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.tbl__blocked-links a:hover { color: var(--ivory); }
+
 /* ---------- Top bar ---------- */
 .tbl__bar {
   position: relative;
@@ -82,6 +110,25 @@
 .tbl__mini:hover { border-color: rgba(216, 178, 78, 0.5); }
 .tbl__mini:disabled { opacity: 0.45; cursor: default; }
 .tbl__mini:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+/* The guest's way in, dressed as a bar button but linking out. */
+a.tbl__mini {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.tbl__mini--signin {
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+  border-color: transparent;
+  font-weight: 600;
+}
+.tbl__hint-link {
+  color: var(--brass-bright);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.tbl__hint-link:hover { color: var(--ivory); }
+
 .tbl__mini--leave { color: #E0A888; }
 .tbl__mini--on {
   color: var(--ink);

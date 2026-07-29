@@ -4,8 +4,33 @@ import { touchActivity } from '../services/activity.js';
 import { isHalted, isPaused } from '../services/halt.js';
 
 const room = (tableId) => `table:${tableId}`;
+// Guests watch from their own room so that everything emitted to the members'
+// room — chat, the dealer's calls, anything that names a player — can never
+// reach them by construction rather than by filtering.
+const guestRoom = (tableId) => `table:${tableId}:guests`;
+
+// A hard ceiling on anonymous connections: guests cost broadcast fan-out and
+// memory, and unlike members there is no account to ban if someone opens a
+// thousand of them.
+const GUEST_MAX = 100;
 
 const CHAT_KEEP = 30;
+
+// What a signed-out visitor is allowed to say to the server: walk into a
+// room, walk out of a room. Everything else answers "sign in".
+const GUEST_OK = new Set(['table:join', 'table:leaveRoom']);
+
+// The felt as a guest sees it: the game itself — cards, pots, actions — with
+// every player identity replaced by their chair. The lobby already shows
+// outsiders only seat counts; this keeps the table view telling the same
+// story. Numeric ids stay (nothing public resolves them to a person), and
+// hole cards were never in a null viewer's state to begin with.
+function anonymizeForGuest(state) {
+  return {
+    ...state,
+    seats: state.seats.map((s, i) => (s ? { ...s, nickname: `Seat ${i + 1}` } : null)),
+  };
+}
 
 const VOID_MSG =
   'That hand was voided — the chips did not add up, so it did not count. ' +
@@ -52,8 +77,19 @@ export function attachTableSockets(io, manager) {
     chatHistory.set(tableId, arr);
   };
   io.use(async (socket, next) => {
+    // No token at all is a guest at the rail: watch-only, capped, anonymous.
+    // A token that is present but bad is still refused outright — an expired
+    // member should be told to sign in again, not silently demoted to a
+    // spectator of their own game.
+    if (!socket.handshake.auth?.token) {
+      const guests = [...io.of('/').sockets.values()].filter((s) => s.data.userId == null).length;
+      if (guests >= GUEST_MAX) return next(new Error('The rail is full — try again in a bit'));
+      socket.data.userId = null;
+      socket.data.username = null;
+      return next();
+    }
     try {
-      const decoded = decodeToken(socket.handshake.auth?.token);
+      const decoded = decodeToken(socket.handshake.auth.token);
       await assertTokenCurrent(decoded);
       socket.data.userId = decoded.userId;
       socket.data.username = decoded.username;
@@ -64,19 +100,30 @@ export function attachTableSockets(io, manager) {
   });
 
   // Hole cards are viewer-specific, so state goes out per socket, never to
-  // the room as a whole.
-  function watcherCount(tableId, sockets) {
+  // the room as a whole. Every guest socket counts as a watcher; members are
+  // deduped by account.
+  function watcherCount(tableId, memberSockets, guestSockets) {
     const seated = new Set(
       manager.tables.get(tableId)?.seats.filter(Boolean).map((s) => s.userId) ?? []
     );
-    return new Set(sockets.map((s) => s.data.userId).filter((id) => !seated.has(id))).size;
+    const members = new Set(
+      memberSockets.map((s) => s.data.userId).filter((id) => !seated.has(id))
+    ).size;
+    return members + guestSockets.length;
   }
 
   async function broadcast(tableId) {
-    const sockets = await io.in(room(tableId)).fetchSockets();
-    const watchers = watcherCount(tableId, sockets);
-    for (const s of sockets) {
+    const members = await io.in(room(tableId)).fetchSockets();
+    const guests = await io.in(guestRoom(tableId)).fetchSockets();
+    const watchers = watcherCount(tableId, members, guests);
+    for (const s of members) {
       s.emit('table:state', { ...manager.state(tableId, s.data.userId), watchers, paused: isPaused() });
+    }
+    if (guests.length > 0) {
+      // One anonymized state serves every guest — there is nothing
+      // viewer-specific left in it.
+      const state = { ...anonymizeForGuest(manager.state(tableId, null)), watchers, paused: isPaused() };
+      for (const s of guests) s.emit('table:state', state);
     }
     return watchers;
   }
@@ -151,11 +198,15 @@ export function attachTableSockets(io, manager) {
 
   io.on('connection', (socket) => {
     const { userId, username } = socket.data;
+    const isGuest = userId == null;
 
     // A player deep in a session talks over the socket, not HTTP, so without
     // this a three-hour game would look like three hours of idleness.
-    touchActivity(userId);
-    socket.onAny(() => touchActivity(userId));
+    // Guests have no account to keep warm.
+    if (!isGuest) {
+      touchActivity(userId);
+      socket.onAny(() => touchActivity(userId));
+    }
 
     // Flood guard: no legitimate client emits anywhere near this rate.
     const bucket = { count: 0, since: Date.now() };
@@ -172,6 +223,12 @@ export function attachTableSockets(io, manager) {
       socket.on(event, async (payload, cb) => {
         const ack = typeof cb === 'function' ? cb : () => {};
         if (flooded()) return ack({ ok: false, error: 'Slow down' });
+        // A guest can watch and stop watching. Every other event — sitting,
+        // acting, chatting, showing, buying time — answers the same way, so
+        // there is exactly one gate to reason about.
+        if (isGuest && !GUEST_OK.has(event)) {
+          return ack({ ok: false, error: 'Sign in to play' });
+        }
         // Joining still works so a player can see the table and read why it is
         // stopped; nothing that could move a chip does.
         if (isHalted() && event !== 'table:join') return ack({ ok: false, error: HALT_MSG });
@@ -187,6 +244,20 @@ export function attachTableSockets(io, manager) {
     };
 
     handle('table:join', async (tableId) => {
+      if (isGuest) {
+        // A private room stays private: knowing its id is not an invitation.
+        // Guests get the anonymized view, no chat scrollback, and leave no
+        // presence footprint.
+        if (manager.meta.get(tableId)?.isPrivate) {
+          throw new Error('This is a private game — sign in to join it');
+        }
+        await socket.join(guestRoom(tableId));
+        const watchers = (await broadcast(tableId).catch(() => 0)) ?? 0;
+        return {
+          state: { ...anonymizeForGuest(manager.state(tableId, null)), watchers },
+          chat: [],
+        };
+      }
       await socket.join(room(tableId));
       await manager.setPresence(tableId, userId, true);
       await manager.reclaimSeat(tableId, userId);
@@ -210,6 +281,11 @@ export function attachTableSockets(io, manager) {
     });
 
     handle('table:leaveRoom', async (tableId) => {
+      if (isGuest) {
+        await socket.leave(guestRoom(tableId));
+        broadcast(tableId).catch(() => {});
+        return;
+      }
       await socket.leave(room(tableId));
       if (!(await hasOtherSocketInRoom(socket, tableId))) {
         await manager.setPresence(tableId, userId, false);
@@ -297,6 +373,12 @@ export function attachTableSockets(io, manager) {
     socket.on('disconnecting', () => {
       for (const r of socket.rooms) {
         if (!r.startsWith('table:')) continue;
+        if (r.endsWith(':guests')) {
+          // A departing guest only moves the watcher count.
+          const tableId = Number(r.slice(6, -7));
+          setTimeout(() => broadcast(tableId).catch(() => {}), 0);
+          continue;
+        }
         const tableId = Number(r.slice(6));
         hasOtherSocketInRoom(socket, tableId)
           .then((other) => (other ? null : manager.setPresence(tableId, userId, false)))

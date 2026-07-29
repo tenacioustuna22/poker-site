@@ -303,6 +303,66 @@
   padding: 0.85rem 0.4rem;
   font-size: 1rem;
 }
+
+/* ---------- The guest card: the velvet rope ---------- */
+/* Sits where a member's wallet does, in the same dark rail-card dress.
+   The two face-down cards are the hand a guest hasn't been dealt yet. */
+.guest-card { text-align: left; }
+.guest-card__cards {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0.2rem 0 1rem;
+}
+.guest-card__card {
+  width: 44px;
+  height: 62px;
+  border-radius: 7px;
+  border: 2px solid var(--card);
+  background:
+    repeating-linear-gradient(45deg, rgba(216, 178, 78, 0.16) 0 2px, transparent 2px 6px),
+    linear-gradient(160deg, var(--felt-glow), var(--felt-deep));
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.guest-card__card--l { transform: rotate(-7deg) translateY(2px); }
+.guest-card__card--r { transform: rotate(7deg); }
+.guest-card__head {
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  color: var(--ivory);
+  margin: 0 0 0.5rem;
+}
+.guest-card__note {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--sage);
+  margin: 0 0 1.1rem;
+}
+.guest-card__signin {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+  border-radius: 999px;
+  padding: 0.8rem 0.5rem;
+  margin: 0 0 0.7rem;
+}
+.guest-card__signin:hover { filter: brightness(1.06); }
+.guest-card__signin:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+.guest-card__invite {
+  display: block;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--sage);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.guest-card__invite:hover { color: var(--ivory); }
+.guest-card__invite:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
 .rail-card__custom {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { connectSocket, emitWithAck } from '../socket';
 import { fmt } from '../money';
 import { sounds, isMuted, setMuted } from '../sounds';
@@ -386,6 +386,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   const compact = useCompact();
   const [st, setSt] = useState(null);
   const [toast, setToast] = useState('');
+  const [joinError, setJoinError] = useState('');
   const [notice, setNotice] = useState('');
   const [buySeat, setBuySeat] = useState(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
@@ -455,8 +456,14 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
         .then((res) => {
           setSt(res.state);
           setChat(res.chat ?? []);
+          setJoinError('');
         })
-        .catch((err) => setToast(err.message));
+        .catch((err) => {
+          // With no state to render, a toast would flash over the loading
+          // screen and vanish — a refused door needs a door, not a whisper.
+          setJoinError(err.message);
+          setToast(err.message);
+        });
     });
     return () => socket.disconnect();
   }, [token, tableId]);
@@ -533,6 +540,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   }, [chatOpen]);
 
   useEffect(() => {
+    if (!token) return;
     getNotes(token)
       .then(({ notes }) => setNotes(notes))
       .catch(() => {});
@@ -560,6 +568,10 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
     return () => clearTimeout(id);
   }, [toast]);
 
+  // No token means a guest at the rail: they watch the same felt with seat
+  // names anonymized by the server, and every control that could touch a
+  // chip — or a member's name — stays off the page.
+  const guest = !token;
   const mySeatIdx = st ? st.seats.findIndex((s) => s && s.userId === user.id) : -1;
   const seated = mySeatIdx !== -1;
   const hand = st?.hand;
@@ -702,7 +714,17 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
     return (
       <div className="tbl">
         <div className="stage__felt" aria-hidden="true" />
-        <p className="tbl__loading">Pulling up a chair…</p>
+        {joinError ? (
+          <div className="tbl__blocked" role="alert">
+            <p className="tbl__blocked-msg">{joinError}</p>
+            <p className="tbl__blocked-links">
+              <Link to="/lobby">‹ Back to the lobby</Link>
+              {guest && <Link to="/login">Sign in</Link>}
+            </p>
+          </div>
+        ) : (
+          <p className="tbl__loading">Pulling up a chair…</p>
+        )}
       </div>
     );
   }
@@ -793,7 +815,12 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
           )}
         </div>
         <div className="tbl__bar-right">
-          {!seated && (
+          {guest && (
+            <Link className="tbl__mini tbl__mini--signin" to="/login">
+              Sign in to play
+            </Link>
+          )}
+          {!guest && !seated && (
             <button
               type="button"
               className="tbl__mini"
@@ -1035,14 +1062,14 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
               isActor={handRunning && seat && hand.actor === seat.userId}
               handPlayer={seat ? handPlayerOf(seat.userId) : null}
               showdown={showdown}
-              canTake={!seated}
+              canTake={!guest && !seated}
               dealOrder={(i - rot + n) % n}
               timeLow={Boolean(acting) && secondsLeft <= 5}
               isStraddler={Boolean(
                 handRunning && hand.street === 'preflop' && seat && hand.straddler === seat.userId
               )}
               hasNote={seat ? Boolean(notes[seat.userId]) : false}
-              onInspect={seat ? () => { setInspectError(''); setInspect(seat.userId); } : undefined}
+              onInspect={!guest && seat ? () => { setInspectError(''); setInspect(seat.userId); } : undefined}
               onTake={() => { setModalError(''); setBuySeat(i); }}
               canStraddle={i === mySeatIdx && st.nextStraddleSeat === i}
               onToggleStraddle={() => send('table:straddle', { on: !seat.straddleNext })}
@@ -1105,7 +1132,15 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
               onTime={hand?.phase === 'acting' ? () => send('table:time', {}) : null}
             />
           )}
-        {!seated && <p className="tbl__hint">Pick an open seat to join the game.</p>}
+        {!seated && (
+          <p className="tbl__hint">
+            {guest ? (
+              <>You're watching as a guest — <Link className="tbl__hint-link" to="/login">sign in</Link> to take a seat.</>
+            ) : (
+              'Pick an open seat to join the game.'
+            )}
+          </p>
+        )}
         {sitOut && (
           <div className="dock__actions">
             <span className="tbl__hint">You're sitting out.</span>
@@ -1348,6 +1383,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
         </div>
       )}
 
+      {guest ? null : (
       <div className="chat">
         {chatOpen ? (
           <div className="chat__panel">
@@ -1397,6 +1433,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
           </button>
         )}
       </div>
+      )}
 
       {inspect !== null && (() => {
         const seat = st.seats.find((s) => s && s.userId === inspect);

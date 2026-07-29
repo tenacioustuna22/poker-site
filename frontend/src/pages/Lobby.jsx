@@ -443,6 +443,26 @@ function TransactionsModal({ token, onClose }) {
   );
 }
 
+// The velvet rope: what a signed-out visitor sees where a member's wallet
+// sits. Two face-down cards — the hand they haven't been dealt yet.
+function GuestCard() {
+  return (
+    <div className="rail-card guest-card">
+      <div className="guest-card__cards" aria-hidden="true">
+        <span className="guest-card__card guest-card__card--l" />
+        <span className="guest-card__card guest-card__card--r" />
+      </div>
+      <p className="rail-card__label">Guest</p>
+      <p className="guest-card__head">Watch any table. Play when you're in.</p>
+      <p className="guest-card__note">
+        This is a private club — an invite from the host gets you a seat.
+      </p>
+      <Link className="guest-card__signin" to="/login">Sign in</Link>
+      <Link className="guest-card__invite" to="/login">Redeem an invite code</Link>
+    </div>
+  );
+}
+
 function LeaderboardCard({ token, user }) {
   const [board, setBoard] = useState(null);
   const [period, setPeriod] = useState('monthly');
@@ -491,7 +511,7 @@ function LeaderboardCard({ token, user }) {
         </p>
       )}
       {rows.map((r, i) => (
-        <div className={`lb__row ${r.id === user.id ? 'lb__row--me' : ''}`} key={r.id}>
+        <div className={`lb__row ${user && r.id === user.id ? 'lb__row--me' : ''}`} key={r.id ?? r.username}>
           <span className="lb__rank">{i + 1}</span>
           <span className="lb__name">{r.username}</span>
           <span className="lb__hands" title="Hands played">{r.hands} hands</span>
@@ -593,6 +613,7 @@ function BalanceCard({ token, user, onUser }) {
 }
 
 export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
+  const guest = !user;
   const [tables, setTables] = useState(null);
   const [error, setError] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
@@ -620,22 +641,28 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
           <span className="brand__pip" aria-hidden="true">♠</span>
           <span className="brand__name">No Rake Club</span>
         </div>
-        <p className="lob__notice">Transactions will be handled daily around 9pm PST.</p>
+        {!guest && <p className="lob__notice">Transactions will be handled daily around 9pm PST.</p>}
         <div className="lob__bar-right">
-          {user.is_admin && (
-            <Link className="lob__signout" to="/admin">Admin</Link>
+          {guest ? (
+            <Link className="lob__user" to="/login">Sign in</Link>
+          ) : (
+            <>
+              {user.is_admin && (
+                <Link className="lob__signout" to="/admin">Admin</Link>
+              )}
+              <button
+                className="lob__user"
+                type="button"
+                onClick={() => setProfileOpen(true)}
+                title={`${Number(user.token_balance).toFixed(2)} tokens`}
+              >
+                {user.username}
+              </button>
+              <button className="lob__signout" type="button" onClick={onSignOut}>
+                Sign out
+              </button>
+            </>
           )}
-          <button
-            className="lob__user"
-            type="button"
-            onClick={() => setProfileOpen(true)}
-            title={`${Number(user.token_balance).toFixed(2)} tokens`}
-          >
-            {user.username}
-          </button>
-          <button className="lob__signout" type="button" onClick={onSignOut}>
-            Sign out
-          </button>
         </div>
       </header>
 
@@ -645,9 +672,11 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
             <div>
               <p className="lob__head-note">Cash games · No Limit Hold ’Em</p>
             </div>
-            <button className="create-btn" type="button" onClick={() => setCreateOpen(true)}>
-              + Create a game
-            </button>
+            {!guest && (
+              <button className="create-btn" type="button" onClick={() => setCreateOpen(true)}>
+                + Create a game
+              </button>
+            )}
           </div>
 
           <div className="lob__cols-label" aria-hidden="true">
@@ -680,10 +709,16 @@ export default function Lobby({ token, user, onUser, onSignOut, onToken }) {
         </main>
 
         <aside className="lob__rail">
-          <BalanceCard token={token} user={user} onUser={onUser} />
-          <StatsCard token={token} user={user} />
+          {guest ? (
+            <GuestCard />
+          ) : (
+            <>
+              <BalanceCard token={token} user={user} onUser={onUser} />
+              <StatsCard token={token} user={user} />
+            </>
+          )}
           <LeaderboardCard token={token} user={user} />
-          <JoinByCode token={token} />
+          {!guest && <JoinByCode token={token} />}
         </aside>
       </div>
 

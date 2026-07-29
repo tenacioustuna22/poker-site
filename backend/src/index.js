@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
+import publicRouter from './routes/public.js';
 import tablesRouter from './routes/tables.js';
 import adminRoutes from './routes/admin.js';
 import devRoutes from './routes/dev.js';
@@ -160,6 +161,7 @@ app.use('/api', (req, res, next) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/public', publicRouter(manager));
 app.use('/api/tables', tablesRouter(manager));
 app.use('/api/admin', adminRoutes(manager, io));
 app.use('/api/notes', notesRoutes);

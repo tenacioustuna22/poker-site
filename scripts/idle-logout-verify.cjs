@@ -46,14 +46,16 @@ async function ensureUser(username) {
   console.log(inLobby ? 'PASS: sessionStorage token landed in the lobby' : 'FAIL: never reached lobby');
   await page.screenshot({ path: 'screenshots/idle-1-loggedin.png' });
 
-  // Sit completely still past the 10s idle window; poll for the redirect.
+  // Sit completely still past the 10s idle window. Since the lobby went
+  // public there is no redirect — the page demotes in place to the guest
+  // view: wallet gone, velvet-rope card in the rail.
   let loggedOut = false;
   const idleDeadline = Date.now() + 20000;
   while (Date.now() < idleDeadline) {
-    const onLanding = await page.evaluate(
-      () => window.location.pathname === '/' && !document.querySelector('.room-row')
+    const demoted = await page.evaluate(
+      () => Boolean(document.querySelector('.guest-card')) && !document.querySelector('.balance-card__note')
     );
-    if (onLanding) {
+    if (demoted) {
       loggedOut = true;
       break;
     }
