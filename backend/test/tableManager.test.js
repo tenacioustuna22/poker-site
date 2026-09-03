@@ -182,6 +182,23 @@ test('drain lets the live hand finish, blocks new ones, then resolves', async ()
   m.stop();
 });
 
+// The case that told a live table its chips were safe while the hand it was
+// playing got voided: the wait runs out with a hand still up. drain() must
+// report that plainly, because it is what the restart notice hangs off.
+test('drain gives up on a hand that outlives its budget and says so', async () => {
+  const m = await newManager();
+  const table = m.tables.get(tableId);
+
+  await m.setPresence(tableId, alice, true);
+  await m.setPresence(tableId, bob, true);
+  await until(() => table.hand !== null && table.hand.phase === 'acting');
+
+  // Nobody acts: the hand is still running when the budget lands.
+  assert.equal(await m.drain(300), false, 'drain reports an unfinished hand');
+  assert.equal(table.handRunning(), true, 'the hand is still up, to be voided on restart');
+  m.stop();
+});
+
 test('table state exposes the action clock while someone is on it', async () => {
   const m = await newManager();
   const table = m.tables.get(tableId);

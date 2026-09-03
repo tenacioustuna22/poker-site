@@ -165,7 +165,7 @@ app.use('/api/public', publicRouter(manager));
 app.use('/api/tables', tablesRouter(manager));
 app.use('/api/admin', adminRoutes(manager, io));
 app.use('/api/notes', notesRoutes);
-if (!PROD) app.use('/api/dev', devRoutes(manager));
+if (!PROD) app.use('/api/dev', devRoutes(manager, () => shutdown('DEV')));
 
 // In production one process serves the built frontend too.
 if (PROD) {
@@ -227,6 +227,13 @@ httpServer.listen(PORT, () => {
 // Graceful deploys: stop dealing, let live hands finish (every stack then
 // sits at a durable DB boundary), then exit. A hard kill is still safe —
 // in-flight hands void back to the last boundary on restart.
+//
+// The budget is defined here and handed to drain(), so the countdown players
+// are shown and the deadline the server actually keeps are the same number.
+// It stays under NSSM's 150s console-stop: raise one without the other and
+// the service is killed mid-drain, which is worse than timing out.
+const DRAIN_MS = Number(process.env.DRAIN_MS || 120000);
+
 let shuttingDown = false;
 async function shutdown(signal) {
   if (shuttingDown) return;
@@ -234,8 +241,16 @@ async function shutdown(signal) {
   log.info({ signal }, 'drain started');
   clearInterval(membershipTimer);
   clearInterval(haltPoll);
-  io.emit('server:draining');
-  const clean = await manager.drain();
+  io.emit('server:draining', { deadline: Date.now() + DRAIN_MS });
+  const clean = await manager.drain(DRAIN_MS);
+  // The hands still running are about to be voided back to their last
+  // boundary. Saying so costs one event and a beat to flush it — otherwise
+  // players who just played a pot out are told only that their chips are
+  // safe, which is true, and that the hand counted, which is not.
+  if (!clean) {
+    io.emit('server:voided');
+    await new Promise((r) => setTimeout(r, 250));
+  }
   manager.stop();
   io.close();
   httpServer.close();

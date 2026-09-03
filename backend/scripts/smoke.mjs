@@ -9,7 +9,10 @@ import { dirname, join } from 'node:path';
 import { io } from 'socket.io-client';
 import pg from 'pg';
 
-const PORT = 4100;
+// Not 4100: that is the port the live club listens on. A smoke run started
+// while the service is up would either fail to bind or, worse, aim its socket
+// half at the real ledger. 4310 keeps it beside the soak's 4300.
+const PORT = 4310;
 const BASE = `http://localhost:${PORT}`;
 const BACKEND = join(dirname(fileURLToPath(import.meta.url)), '..');
 

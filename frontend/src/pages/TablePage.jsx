@@ -395,6 +395,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   const [toast, setToast] = useState('');
   const [joinError, setJoinError] = useState('');
   const [notice, setNotice] = useState('');
+  const [drain, setDrain] = useState(null);
   const [buySeat, setBuySeat] = useState(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [leaveWarn, setLeaveWarn] = useState(false);
@@ -431,9 +432,8 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
     const socket = connectSocket(token);
     socketRef.current = socket;
     socket.on('table:state', setSt);
-    socket.on('server:draining', () =>
-      setNotice('The room is restarting after this hand — your chips are safe.')
-    );
+    socket.on('server:draining', (p) => setDrain({ deadline: p?.deadline ?? null }));
+    socket.on('server:voided', () => setDrain({ voided: true }));
     socket.on('chat:message', (m) => {
       if (m.tableId !== Number(tableId)) return;
       setChat((c) => [...c.slice(-99), m]);
@@ -676,6 +676,30 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   const clockNow = useNow(Boolean(acting));
   const remainingMs = acting ? Math.max(0, acting.deadline - clockNow) : 0;
   const secondsLeft = Math.ceil(remainingMs / 1000);
+
+  // A restart waits for the hand, but only for so long. Saying "after this
+  // hand" states a certainty the server does not have: when the wait runs out
+  // the hand is voided back to its last boundary, and a table that was told
+  // its chips were safe played a real pot for nothing. So the notice counts
+  // the deadline down, and says plainly what happens when it lands.
+  const drainNow = useNow(Boolean(drain && !drain.voided));
+  const drainNotice = (() => {
+    if (!drain) return null;
+    if (drain.voided) {
+      return 'That hand was voided by the restart. Every stack is back to where the hand started — nothing was lost.';
+    }
+    if (!handRunning) return 'The room is restarting between hands — your chips are safe.';
+    if (!drain.deadline) {
+      return 'The room is restarting. If this hand does not finish in time it will be voided, and every stack returns to where the hand started.';
+    }
+    const left = Math.max(0, drain.deadline - drainNow);
+    if (left === 0) {
+      return 'Time is up — this hand is being voided. Every stack returns to where the hand started.';
+    }
+    const mins = Math.floor(left / 60000);
+    const secs = Math.floor((left % 60000) / 1000);
+    return `Restarting: if this hand is not finished in ${mins}:${String(secs).padStart(2, '0')} it will be voided, and every stack returns to where the hand started.`;
+  })();
 
   const nickname = useMemo(() => {
     const bySeat = new Map(st?.seats.filter(Boolean).map((s) => [s.userId, s.nickname]) ?? []);
@@ -1356,14 +1380,15 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
       </footer>
 
       {toast && <p className="tbl__toast" role="alert">{toast}</p>}
-      {notice && <p className="tbl__toast tbl__toast--notice" role="status">{notice}</p>}
-      {st?.paused && !notice && (
+      {drainNotice && <p className="tbl__toast tbl__toast--notice" role="status">{drainNotice}</p>}
+      {!drainNotice && notice && <p className="tbl__toast tbl__toast--notice" role="status">{notice}</p>}
+      {st?.paused && !notice && !drainNotice && (
         <p className="tbl__toast tbl__toast--notice" role="status">
           The host has paused the club — the current hand finishes, and play resumes when the
           host says so. Your chips are safe, and you can leave any time.
         </p>
       )}
-      {st?.tablePausedUntil && !st?.paused && !notice && (
+      {st?.tablePausedUntil && !st?.paused && !notice && !drainNotice && (
         <p className="tbl__toast tbl__toast--notice" role="status">
           {st.hand && st.hand.phase !== 'complete'
             ? 'The host is pausing the table — this hand finishes, then a short break.'

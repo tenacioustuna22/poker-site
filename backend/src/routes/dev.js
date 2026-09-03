@@ -4,7 +4,7 @@ import { createInvite } from '../services/admin.js';
 
 // Test-harness helpers, mounted only outside production: smoke/e2e scripts
 // bootstrap an admin and mint invite codes without touching real flows.
-export default function devRoutes(manager) {
+export default function devRoutes(manager, drain) {
   const router = Router();
 
   router.post('/promote', async (req, res) => {
@@ -32,6 +32,13 @@ export default function devRoutes(manager) {
     } catch (err) {
       res.status(404).json({ error: err.message });
     }
+  });
+
+  // Lets the e2e drive the real graceful-shutdown path. Pair it with a short
+  // DRAIN_MS to watch a hand miss the deadline without waiting two minutes.
+  router.post('/drain', (_req, res) => {
+    res.json({ draining: true });
+    setTimeout(drain, 50);
   });
 
   return router;
