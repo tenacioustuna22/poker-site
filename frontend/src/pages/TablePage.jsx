@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { connectSocket, emitWithAck } from '../socket';
 import { fmt } from '../money';
@@ -7,6 +7,13 @@ import { getNotes, saveNote, getPlayerStats } from '../api';
 import { presetsFor, clampRaise } from '../betSizing';
 import { ProfileModal, HandHistoryModal } from '../components/ProfileModal.jsx';
 import './table.css';
+
+// The turn arriving replaces the pre-select buttons with the live ones. A
+// click already on its way to the old set would otherwise land on whatever
+// took that spot and commit chips nobody meant to commit. A third of a second
+// is below deliberate reaction time, so anything inside it came from the
+// layout that just vanished, not from a decision.
+const TURN_SHIELD_MS = 333;
 
 // Seats sit on an ellipse around the felt, me at the bottom (90°), the rest
 // evenly spaced — symmetric for any table size. The portrait ring is pulled
@@ -398,6 +405,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   const [sizing, setSizing] = useState(false);
   const [preselect, setPreselect] = useState(null);
   const armedCall = useRef(0);
+  const turnArrivedAt = useRef(0);
   const [muted, setMutedState] = useState(isMuted());
   const [chat, setChat] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
@@ -586,6 +594,13 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   const showdown = hand?.phase === 'complete' && hand.result?.reason === 'showdown';
   const result = hand?.phase === 'complete' ? hand.result : null;
 
+  // Layout, not passive: a passive effect flushes after paint, so a click
+  // arriving in the same frame as the buttons would beat the stamp and sail
+  // straight through the shield. This runs in the commit that draws them.
+  useLayoutEffect(() => {
+    if (myTurn) turnArrivedAt.current = Date.now();
+  }, [myTurn]);
+
   const minRaise = legal?.raise ? legal.raise.minTo : 0;
   useEffect(() => {
     // The sizing panel never outlives the decision it was opened for.
@@ -683,6 +698,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   }
 
   const act = (action) => {
+    if (Date.now() - turnArrivedAt.current < TURN_SHIELD_MS) return;
     setPreselect(null);
     return send('table:act', { action });
   };
