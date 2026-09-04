@@ -2,6 +2,9 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { mkdtempSync, readdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setupTestDb, createUser } from './helpers/testDb.js';
 
 const run = promisify(execFile);
@@ -30,8 +33,13 @@ beforeEach(async () => {
   );
 });
 
+// Somewhere disposable for the safety dump. Without this the script defaults
+// to C:\poker-backups and the suite quietly files test dumps among the real
+// club's backups — which is exactly what it did before this argument existed.
+const BACKUPS = mkdtempSync(join(tmpdir(), 'remove-accounts-'));
+
 function removeScript(args = []) {
-  return run(process.execPath, ['scripts/remove-accounts.mjs', ...args], {
+  return run(process.execPath, ['scripts/remove-accounts.mjs', ...args, '--backup-dir', BACKUPS], {
     env: { ...process.env, PORT },
   }).catch((err) => err); // refusals exit non-zero, which execFile reports as an error
 }
@@ -160,4 +168,9 @@ test('a clean account goes, taking its leftovers and leaving its room standing',
   assert.equal(r.orphan_rooms, 0, 'a room still points at a deleted account');
   assert.equal(r.rooms, 2, 'the rooms themselves should survive their creator');
   assert.equal(r.ownerless, 2, 'and be left ownerless rather than deleted');
+
+  // The safety dump exists, and it landed where it was told to.
+  const dumps = readdirSync(BACKUPS).filter((f) => f.startsWith('pre-remove-'));
+  assert.equal(dumps.length, 1, `expected one dump in the temp dir, saw ${dumps.length}`);
+  assert.ok(statSync(join(BACKUPS, dumps[0])).size > 0, 'the safety dump is empty');
 });

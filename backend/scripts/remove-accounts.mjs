@@ -31,13 +31,30 @@ const argv = process.argv.slice(2);
 const at = argv.indexOf('--remove');
 const REMOVE = at !== -1;
 const NAMED = REMOVE ? argv[at + 1] : null;
-const names = (REMOVE ? argv.slice(at + 2) : argv).filter((a) => !a.startsWith('--'));
+const dirAt = argv.indexOf('--backup-dir');
+// Walk the arguments rather than filtering them: --backup-dir's path does not
+// start with -- and would otherwise be read as somebody's username, refusing
+// the run over a name that was never a name.
+const names = [];
+{
+  const rest = REMOVE ? argv.slice(at + 2) : argv;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === '--backup-dir') { i++; continue; }
+    if (rest[i].startsWith('--')) continue;
+    names.push(rest[i]);
+  }
+}
 
 const PORT = Number(process.env.PORT || 4000);
 const dbName = decodeURIComponent(
   new URL(process.env.DATABASE_URL).pathname.replace(/^\//, '')
 );
-const BACKUP_DIR = existsSync('C:\\poker-backups') ? 'C:\\poker-backups' : process.cwd();
+const BACKUP_DIR =
+  dirAt !== -1
+    ? argv[dirAt + 1]
+    : existsSync('C:\\poker-backups')
+      ? 'C:\\poker-backups'
+      : process.cwd();
 
 async function serverIsUp() {
   return new Promise((resolve) => {
@@ -66,6 +83,7 @@ try {
   if (names.length === 0) {
     console.error('Name the accounts to remove, e.g.:');
     console.error(`  node scripts/remove-accounts.mjs alice bob            # dry run`);
+    console.error(`  (--backup-dir <path> sends the safety dump elsewhere)`);
     console.error(`  node scripts/remove-accounts.mjs --remove ${dbName} alice bob`);
     process.exitCode = 1;
   } else if (await serverIsUp()) {
