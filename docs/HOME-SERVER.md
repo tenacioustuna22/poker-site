@@ -275,19 +275,21 @@ fresh backup on disk — they are hourly, so the newest is at most an hour old:
 Get-ChildItem C:\poker-backups -Filter 'poker-club-*.sql' | Sort-Object Name -Descending | Select-Object -First 1
 ```
 
-Prove it restores. This takes a minute, touches nothing real, and is the
+Prove it restores. A minute's work, touches nothing real, and it is the
 difference between believing you can recover and knowing it:
 
 ```powershell
-& C:\poker\scripts\restore-drill.ps1        # expect: PASS
+& C:\poker\scripts\restore-drill.ps1
 ```
 
-Write down what the books say now, so you can tell afterwards that the erase
-did exactly what it claimed:
+Expect the last line to read:
 
-```powershell
-Get-Content C:\poker-audit\audit.log -Tail 2
 ```
+PASS - the newest backup restores, and every wallet in it matches its ledger.
+```
+
+Anything else and **stop** — you have no proven way back yet, and the reset can
+wait until you do.
 
 **2. Give the spreadsheet a clean slate.** Two of the four CSVs are
 append-only, so they survive the erase and would carry the play-money era into
@@ -329,10 +331,25 @@ admin always counts as a member — but not from the zeroed balance.
 cd C:\poker\backend; npm run audit
 ```
 
-Expect `BALANCED`, and a circulation equal to exactly what you granted in step
-4 — nothing else. Then open `Audit.xlsx` and **Data - Refresh All**: the
-history sheets start from this moment, and every graph built on them now
-describes real money only.
+Two things to compare against the dry run from step 3, and they are the two
+ways this could have gone wrong:
+
+- **`players=` matches the account count the dry run said it would KEEP.** This
+  is the whole difference between `economy-zero` and a full wipe: people keep
+  their logins, passwords, 2FA and notes. If that number dropped, something
+  erased more than it should have — restore, and do not let anyone sign up
+  again in the meantime.
+- **`circulation=` equals exactly what you granted in step 4, and nothing
+  else.** Straight after the erase and before any grants it reads `0.00`. Once
+  you have granted, it is the sum of those grants to the cent. Anything else
+  means tokens exist that you did not create.
+
+The line ends `BALANCED` either way — that only says the books are
+self-consistent, which empty books trivially are. It is those two numbers that
+tell you the erase did what it claimed.
+
+Then open `Audit.xlsx` and **Data - Refresh All**: the history sheets start
+from this moment, and every graph built on them now describes real money only.
 
 ### If the reset goes wrong
 
