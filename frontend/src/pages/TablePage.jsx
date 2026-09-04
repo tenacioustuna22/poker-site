@@ -326,35 +326,75 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
   );
 }
 
+// The slider alone could not say "24.50" — it steps in whole dollars, and
+// the amount was read-only text. The field and the slider drive the same
+// number: typing is left alone until you leave the box (clamping mid-keystroke
+// makes "5" on the way to "50" impossible), then it settles into range.
 function AmountModal({ title, note, min, max, initial, submitLabel, onSubmit, onClose, error, busy }) {
   const [chips, setChips] = useState(initial);
+  const [draft, setDraft] = useState((initial / 100).toFixed(2));
   const clamp = (v) => Math.max(min, Math.min(max, v));
+
+  const fromSlider = (v) => {
+    const n = clamp(Number(v));
+    setChips(n);
+    setDraft((n / 100).toFixed(2));
+  };
+  const onType = (raw) => {
+    setDraft(raw);
+    const cents = Math.round(Number(raw.replace(/[^0-9.]/g, '')) * 100);
+    if (Number.isFinite(cents) && cents > 0) setChips(cents);
+  };
+  const settle = () => {
+    const n = clamp(chips);
+    setChips(n);
+    setDraft((n / 100).toFixed(2));
+  };
+  const outOfRange = chips !== clamp(chips);
+
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
       <div className="modal__card">
         <h2 className="modal__title">{title}</h2>
         <p className="modal__note">{note}</p>
-        <p className="modal__amount">{fmt(chips)}</p>
+        <label className="modal__amountBox">
+          <span className="modal__amountCur">$</span>
+          <input
+            className="modal__amountInput"
+            type="text"
+            inputMode="decimal"
+            value={draft}
+            onChange={(e) => onType(e.target.value)}
+            onBlur={settle}
+            onKeyDown={(e) => e.key === 'Enter' && settle()}
+            aria-label="Amount"
+          />
+        </label>
         <input
           className="modal__slider"
           type="range"
           min={min}
           max={max}
           step={100}
-          value={chips}
-          onChange={(e) => setChips(clamp(Number(e.target.value)))}
-          aria-label="Amount"
+          value={clamp(chips)}
+          onChange={(e) => fromSlider(e.target.value)}
+          aria-label="Amount slider"
         />
         <div className="modal__range">
           <span>{fmt(min)}</span>
           <span>{fmt(max)}</span>
         </div>
+        {outOfRange && (
+          <p className="modal__warn" role="status">
+            Between {fmt(min)} and {fmt(max)} — it will settle there.
+          </p>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="modal__actions">
           <button type="button" className="act act--ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="button" className="act act--brass" onClick={() => onSubmit(chips)} disabled={busy}>
+          <button type="button" className="act act--brass" onClick={() => onSubmit(clamp(chips))} disabled={busy}>
             {busy ? 'One moment…' : submitLabel}
           </button>
         </div>

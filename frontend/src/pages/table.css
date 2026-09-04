@@ -1105,12 +1105,42 @@ a.tbl__mini {
   border-left-color: var(--brass-bright);
 }
 
-.modal__amount {
+/* The amount is the one number in this box, and now it is also the control:
+   same weight it always had, with a caret in it. */
+.modal__amountBox {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.15rem;
+  margin: 0 0 0.4rem;
+  padding: 0.15rem 0.4rem;
+  border-bottom: 1px solid rgba(146, 158, 178, 0.35);
+  transition: border-color 0.18s;
+}
+.modal__amountBox:focus-within { border-bottom-color: var(--brass); }
+.modal__amountCur {
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  color: var(--sage);
+}
+.modal__amountInput {
+  width: 6.5rem;
   font-family: var(--font-mono);
   font-size: 2rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
-  margin: 0 0 0.4rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.modal__amountInput:focus { outline: none; }
+.modal__warn {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--brass);
+  text-align: center;
+  margin: 0.4rem 0 0;
 }
 .modal__slider {
   width: 100%;
