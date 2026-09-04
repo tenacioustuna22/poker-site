@@ -12,7 +12,8 @@
     "audit": "node scripts/audit-export.mjs",
     "repair-balances": "node scripts/repair-balances.mjs",
     "economy-zero": "node scripts/economy-zero.mjs",
-    "remove-accounts": "node scripts/remove-accounts.mjs"
+    "remove-accounts": "node scripts/remove-accounts.mjs",
+    "rehearse": "node scripts/rehearse.mjs"
   },
   "keywords": [],
   "author": "",
