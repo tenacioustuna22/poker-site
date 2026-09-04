@@ -246,13 +246,13 @@ a.tbl__mini {
   from { opacity: 0; transform: translateY(-10px) scale(0.92); }
   to { opacity: 1; transform: none; }
 }
-/* The result banner is centred by a transform, so it cannot borrow deal-in:
-   that animation lands on `transform: none`, which with fill-mode `both`
-   outlives the animation and drops the banner half its own width to the
-   right. Same motion, carrying the centring through every frame. */
+/* The result banner is horizontally centred by a transform, so it cannot
+   borrow deal-in: that animation lands on `transform: none`, which with
+   fill-mode `both` outlives the animation and drops the banner half its own
+   width to the right. Same motion, carrying the centring through every frame. */
 @keyframes result-in {
-  from { opacity: 0; transform: translate(-50%, calc(-50% - 10px)) scale(0.92); }
-  to { opacity: 1; transform: translate(-50%, -50%); }
+  from { opacity: 0; transform: translate(-50%, -10px) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 
 .oval__idle {
@@ -266,12 +266,20 @@ a.tbl__mini {
   white-space: nowrap;
 }
 
+/* Where the pot blob was. At 67% this sat on the bottom seat's cards, under
+   the Folded pill (same z-index, later in the DOM) and under the hand-strength
+   label (z-index 3) — so it lost both stacking fights and covered the cards
+   besides. Moving it is the fix; re-layering would only have won the fight. */
 .oval__result {
   position: absolute;
   z-index: 2;
   left: 50%;
-  top: 67%;
-  transform: translate(-50%, -50%);
+  /* Top-anchored, not centred. The top seat's bubble ends at 10.3% of the
+     oval and the board begins near 38%, so this is the free band — and
+     anchoring the top edge means a banner with extra lines (a chopped pot,
+     a bounty) grows down into open felt instead of climbing into the seat. */
+  top: 13%;
+  transform: translate(-50%, 0);
   background: var(--card);
   color: var(--ink);
   border-radius: 12px;
@@ -1323,7 +1331,10 @@ a.tbl__mini {
     border-width: 9px;
   }
   .oval__brand { display: none; }
-  .oval__result { max-width: 88%; padding: 0.5rem 0.8rem; }
+  /* The compact ring drops the top seat lower — its bubble ends at 12.3% of
+     the oval here against 10.3% on desktop — so the banner starts lower to
+     keep a real gap rather than the 4px the desktop value left. */
+  .oval__result { max-width: 88%; padding: 0.5rem 0.8rem; top: 15.5%; }
   .oval__result-line { font-size: 0.8rem; }
 
   .seat__avatar { width: 1.7rem; height: 1.7rem; font-size: 0.6rem; }
@@ -1472,7 +1483,7 @@ a.tbl__mini {
   margin-left: 0.32rem;
   font-family: var(--font-mono);
   font-weight: 700;
-  color: var(--mint);
+  color: var(--ivory);
   animation: won-flash 3.5s ease-out both;
 }
 @keyframes won-flash {

@@ -97,6 +97,13 @@ const check = (label, ok, detail = '') => {
     shown.some((t) => new RegExp(called.split(' ')[0], 'i').test(t)),
     `clicked "${called}", felt says "${shown.join(', ')}"`
   );
+
+  // You know what you just did, and your own badge collided with your own
+  // hand-strength label. The badge is for reading other people.
+  const ownBadge = await live.evaluate(() => Boolean(document.querySelector('.seat--me .seat__tag--did')));
+  check('you are not told what you just did', !ownBadge, 'the badge is on your own seat');
+  const theirBadge = await watcher.evaluate(() => Boolean(document.querySelector('.seat:not(.seat--me) .seat__tag--did')));
+  check('but everyone else still is', theirBadge, 'the badge vanished for other players too');
   await watcher.screenshot({ path: 'screenshots/feedback-badge.png' });
 
   // ---- the win flash ----
@@ -115,6 +122,12 @@ const check = (label, ok, detail = '') => {
   check('the pot won is shown beside the stack', Boolean(flash) && /^\+/.test(flash), `saw "${flash}"`);
   const besideStack = await a.evaluate(() => Boolean(document.querySelector('.seat__stack .seat__won')));
   check('and it sits inside the player card, next to the chips', besideStack, 'it landed somewhere else');
+  const colours = await a.evaluate(() => {
+    const won = document.querySelector('.seat__won');
+    const name = won.closest('.seat__bubble').querySelector('.seat__name');
+    return { won: getComputedStyle(won).color, name: getComputedStyle(name).color };
+  });
+  check('in the same colour as the username beside it', colours.won === colours.name, `won ${colours.won} vs name ${colours.name}`);
   await a.screenshot({ path: 'screenshots/feedback-won.png' });
 
   await sleep(4200);

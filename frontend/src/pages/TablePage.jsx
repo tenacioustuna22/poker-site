@@ -310,7 +310,7 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
           </button>
         )}
       </div>
-      {handPlayer?.lastAction && !handPlayer.folded && (
+      {handPlayer?.lastAction && !handPlayer.folded && !isMe && (
         <span className={`seat__tag seat__tag--did seat__tag--${handPlayer.lastAction.action}`}>
           {ACTION_LABEL[handPlayer.lastAction.action]}
           {handPlayer.lastAction.amount != null && ` ${fmt(handPlayer.lastAction.amount)}`}
@@ -1040,10 +1040,16 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
 
           {hand && (
             <>
-              <div className={`oval__pot ${hand.ritTwice ? 'oval__pot--high' : ''}`}>
-                <span className="oval__pot-label">Pot</span>
-                <span className="oval__pot-amount">{fmt(potInMiddle)}</span>
-              </div>
+              {/* Once the hand is over the pot has been awarded, and the
+                  result banner says who took it — so the blob steps aside and
+                  the banner takes this spot rather than stacking two ways of
+                  saying the same number. */}
+              {!result && (
+                <div className={`oval__pot ${hand.ritTwice ? 'oval__pot--high' : ''}`}>
+                  <span className="oval__pot-label">Pot</span>
+                  <span className="oval__pot-amount">{fmt(potInMiddle)}</span>
+                </div>
+              )}
               {/* One board container whatever the hand does. Running it twice
                   used to swap in a second, split container — which remounted
                   every card already on the felt and re-dealt them before the
@@ -1122,7 +1128,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
               ))}
               {st.runoutOffer && seated && (
                 <button type="button" className="oval__runout" onClick={showRunout}>
-                  What would have come?
+                  See Runout
                 </button>
               )}
             </div>
@@ -1493,16 +1499,12 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
         <div className="modal" role="dialog" aria-modal="true" aria-label="The run-out that never came">
           <div className="modal__card modal__card--board">
             <p className="rail-card__label">Never dealt</p>
-            <h2 className="modal__title">What would have come</h2>
+            <h2 className="modal__title">Runout</h2>
             <div className="runout__board">
               {runout.map((c, i) => (
                 <PlayingCard key={`${c}-${i}`} code={c} big />
               ))}
             </div>
-            <p className="modal__note">
-              The hand ended when everyone folded, so this board was never dealt. It changes
-              nothing — the pot is already paid.
-            </p>
             <div className="modal__actions">
               <button type="button" className="act act--brass" onClick={() => setRunout(null)}>
                 Close
