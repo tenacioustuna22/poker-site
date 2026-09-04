@@ -238,10 +238,12 @@ lines is the surplus.
   Queries & Connections** → double-click the query → click the **Source** step
   → in the formula bar change `Columns=6` to the new count → **Close & Load**.
   New *rows* always flow through untouched.
-  (This already applies once: `table_lifetime` was added to
-  `balances_history.csv`, so the **History** query needs that one-time bump
-  from 6 to 7 columns. Rows from before the change are blank in that column —
-  the earnings lines simply start the day the column did.)
+  (This used to apply: `table_lifetime` was added to `balances_history.csv`
+  after the fact, so the **History** query needed a one-time bump from 6 to 7
+  columns. The 2026-09-04 economy reset archived that file and the exporter
+  wrote a fresh one carrying all seven from its first row, so the bump is no
+  longer needed — re-import History once against the new file and it is
+  simply right.)
 
 ---
 

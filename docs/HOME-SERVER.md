@@ -315,11 +315,12 @@ admin always counts as a member — but not from the zeroed balance.
 append-only: they survive the erase and would otherwise drag the arbitrary-token
 era into every graph of the real one.
 
-Do this **after** the erase and the grants, not before. The audit task fires
-every 30 minutes whatever you are doing, so archiving early just means it
-refills the "clean" file with pre-reset rows and the cliff comes straight back.
-Archiving here means the first row of the new file is the club as it will
-actually be.
+Do this **after the erase** — any time after it, before or after the grants.
+What matters is not doing it before: the audit task fires every 30 minutes
+whatever you are doing, so archiving early just means it refills the "clean"
+file with pre-reset rows and the cliff comes straight back. Archiving straight
+after the erase gives the tidiest split, and a first row showing the club at
+true zero before any money arrives.
 
 Close `Audit.xlsx` in Excel first. Then:
 
