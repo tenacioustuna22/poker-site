@@ -4,8 +4,11 @@
 // hand tag staying clear of the Show buttons on a phone.
 const puppeteer = require('puppeteer');
 
-const API = 'http://localhost:4000';
-const APP = 'http://localhost:5173';
+// Retarget with VERIFY_API / VERIFY_APP to run the same checks elsewhere — the
+// production build served from a restored clone, for instance:
+//   VERIFY_API=http://localhost:4320 VERIFY_APP=http://localhost:4320 node scripts/ui-verify.cjs
+const API = process.env.VERIFY_API || 'http://localhost:4000';
+const APP = process.env.VERIFY_APP || 'http://localhost:5173';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let failures = 0;

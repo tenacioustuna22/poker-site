@@ -682,11 +682,11 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
     const selected = preselect;
     const timer = setTimeout(() => {
       setPreselect(null);
-      if (legal.check) return void act({ type: 'check' });
-      if (selected === 'check-fold') return void act({ type: 'fold' });
-      if (selected === 'call-any' && legal.call) return void act({ type: 'call' });
+      if (legal.check) return void commit({ type: 'check' });
+      if (selected === 'check-fold') return void commit({ type: 'fold' });
+      if (selected === 'call-any' && legal.call) return void commit({ type: 'call' });
       if (selected === 'check-call' && legal.call === armedCall.current) {
-        return void act({ type: 'call' });
+        return void commit({ type: 'call' });
       }
     }, 800);
     return () => clearTimeout(timer);
@@ -808,10 +808,22 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
     }
   }
 
-  const act = (action) => {
-    if (Date.now() - turnArrivedAt.current < TURN_SHIELD_MS) return;
+  // Committing an action, no questions asked. Everything that reaches here has
+  // already been deliberate: a panel the player opened, or a choice they armed
+  // before the turn arrived.
+  const commit = (action) => {
     setPreselect(null);
     return send('table:act', { action });
+  };
+
+  // The dock buttons are the only ones that appear under a cursor already on
+  // its way somewhere else, so they are the only ones shielded. Guarding every
+  // path into an action was over-broad: it also blocked the confirm inside the
+  // bet sizer, which can only be reached by opening a panel and choosing an
+  // amount first — three deliberate acts that no stray click performs.
+  const act = (action) => {
+    if (Date.now() - turnArrivedAt.current < TURN_SHIELD_MS) return;
+    return commit(action);
   };
 
   function leaveTable() {
@@ -1460,7 +1472,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
                   type="button"
                   className="act act--flat"
                   disabled={busy}
-                  onClick={() => act({ type: 'call' })}
+                  onClick={() => commit({ type: 'call' })}
                 >
                   Call {fmt(legal.call)}
                 </button>
@@ -1469,7 +1481,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
                 type="button"
                 className="act act--brass"
                 disabled={busy}
-                onClick={() => act({ type: 'raise', to: raiseAmount })}
+                onClick={() => commit({ type: 'raise', to: raiseAmount })}
               >
                 {legal.call ? 'Raise to' : 'Bet'} {fmt(raiseAmount)}
               </button>

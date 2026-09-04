@@ -1,8 +1,11 @@
 // Drives the real lobby + table UI with two players and saves screenshots.
 const puppeteer = require('puppeteer');
 
-const API = 'http://localhost:4000';
-const APP = 'http://localhost:5173';
+// Retarget with VERIFY_API / VERIFY_APP to run the same checks elsewhere — the
+// production build served from a restored clone, for instance:
+//   VERIFY_API=http://localhost:4320 VERIFY_APP=http://localhost:4320 node scripts/ui-verify.cjs
+const API = process.env.VERIFY_API || 'http://localhost:4000';
+const APP = process.env.VERIFY_APP || 'http://localhost:5173';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const post = (path, body, token) =>
@@ -219,7 +222,18 @@ async function sit(page, name) {
       clicked = await clickByText(p, '.dock__actions .act', 'Run it twice');
       if (!clicked) await sleep(200);
     }
-    if (!clicked) throw new Error('Run-it-twice prompt never appeared');
+    if (!clicked) {
+      // Photograph the felt before giving up — a prompt that never arrives is
+      // usually a hand that never got where it was supposed to.
+      await p.screenshot({ path: 'screenshots/rit-missing.png' });
+      const seen = await p.evaluate(() => ({
+        dock: [...document.querySelectorAll('.dock__actions .act')].map((e) => e.textContent.trim()),
+        phase: document.querySelector('.oval__result') ? 'result showing' : 'no result',
+        board: document.querySelectorAll('.oval__board .pcard').length,
+        hint: document.querySelector('.tbl__hint')?.textContent?.trim() ?? null,
+      }));
+      throw new Error(`Run-it-twice prompt never appeared — felt shows ${JSON.stringify(seen)}`);
+    }
   }
   console.log('both players chose to run it twice');
   await ritActor.bringToFront();
