@@ -317,8 +317,33 @@ them before building. Only the side that changed:
 
 ```powershell
 cd C:\poker\frontend; npm ci      # only if frontend/package-lock.json changed
-cd C:\poker\backend;  npm ci      # only if backend/package-lock.json changed
 ```
+
+The backend is different, and getting this wrong takes the club down:
+
+```powershell
+nssm stop NoRakeClub              # REQUIRED before a backend npm ci
+cd C:\poker\backend; npm ci
+nssm start NoRakeClub
+```
+
+**Stop the service first, every time.** `npm ci` deletes `node_modules`
+outright before reinstalling, and the backend depends on `bcrypt`, which is a
+native `.node` binary that the running server holds open. Windows refuses to
+delete a file that is in use, so the delete gets most of the way, hits
+`bcrypt.node`, and aborts with `EPERM` — leaving `node_modules` half-erased.
+
+The failure is nastier than it sounds, because the running process survives it:
+Node keeps already-loaded modules in memory, so `/api/health` still answers 200
+while anything needing a module it has not loaded yet fails. That shows up as
+**"internal server error" on login**, because parsing a JSON body reaches for
+`iconv-lite/encodings` for the first time and it is no longer on disk. The
+hourly audit breaks the same way and, left alone for six hours, the heartbeat
+halts the club.
+
+Recovery is the same three commands: stop the service, run `npm ci` to
+completion with nothing holding the lock, start it again. No data is at risk —
+the ledger is in Postgres and untouched — but nobody can log in until it is done.
 
 **Prints anything under `backend/migrations`** — the schema changed, and the
 server does **not** migrate itself at startup. Skipping this 500s every login:
