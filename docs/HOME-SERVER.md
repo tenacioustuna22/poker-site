@@ -223,8 +223,17 @@ was lost and square it visibly.
 
 ### Launch reset: zeroing the economy, keeping the people
 
-For the line between test money and real money (e.g. after a demo day), the
-club can start its books from zero without anyone losing their account:
+This draws the line between test money and real money.
+
+The club's first real sessions ran on tokens that meant nothing on their own:
+balances had been handed out arbitrarily, and players squared up with each
+other in cash afterwards. That settling-up is the part worth deleting. After
+the reset the club runs the other way round — **friends pay the host up front,
+the host mints that amount into their account, and the tokens in the account
+are the money from then on.** Nobody chases anybody after a session.
+
+So the reset is not housekeeping; it is the moment the ledger starts meaning
+something. It zeroes the books without anyone losing their account:
 
 ```powershell
 nssm stop NoRakeClub
@@ -241,6 +250,19 @@ name the database it is pointed at, it refuses while the server is listening,
 and it takes its own `pre-zero-*.sql` backup first (into `C:\poker-backups`)
 and refuses to proceed if that fails. This is a launch-day tool, not a repair
 tool — drifted wallets want `npm run repair-balances`.
+
+**Then put the real money in — and hand the months back.** The reset clears
+memberships as well as balances, so a returning player needs two things from
+`/admin` before they can sit: a month, and the tokens they have paid in. Grant
+the balance with a note saying what it was for; it lands in the ledger as an
+`admin` row, so from the first token onward the books can prove where
+everything came from. Until both land, a player can log in and watch but not
+take a seat. (The host is exempt from the membership half — an admin always
+counts as a member — but their balance is zeroed like everyone else's.)
+
+Worth telling everyone plainly before the reset: balances are being wiped on
+purpose, the old numbers were never real money, and nothing they paid in is
+affected because it has not been paid in yet.
 
 ## 6b. The audit books
 

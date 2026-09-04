@@ -2,11 +2,10 @@
   "name": "poker-site",
   "version": "1.0.0",
   "private": true,
-  "workspaces": ["shared", "server", "client"],
   "scripts": {
-    "dev": "concurrently -n server,client -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
-    "build": "npm run build -w shared && npm run build -w client && npm run build -w server",
-    "screenshot": "node scripts/screenshot.js"
+    "dev": "concurrently -n backend,frontend -c cyan,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "build": "npm --prefix frontend run build",
+    "screenshot": "node scripts/screenshot.cjs"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
