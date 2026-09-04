@@ -107,11 +107,21 @@ console.log('server up');
 
 // Admin-controlled economy: bootstrap an admin via the dev route, then run
 // invites, membership, and funding through the real admin API.
-const inviteA = (await api('/dev/invite', {})).code;
+// On a fresh database — CI's, every time — there is no user yet to mint an
+// invite, and the first signup is precisely the one that needs none. On a dev
+// box with players already registered, mint one the normal way. Asking for the
+// invite unconditionally is what has failed every CI run since July.
+let inviteA = null;
+try {
+  inviteA = (await api('/dev/invite', {})).code;
+} catch (err) {
+  if (!/No users yet/.test(err.message)) throw err;
+  console.log('empty database: registering the first account without an invite');
+}
 const a = await api('/auth/register', {
   username: `smoke_a_${suffix}`,
   password: 'password1',
-  invite: inviteA,
+  ...(inviteA ? { invite: inviteA } : {}),
 });
 await api('/dev/promote', { username: `smoke_a_${suffix}` });
 const inviteB = (await api('/admin/invites', {}, a.token)).code;
@@ -132,7 +142,7 @@ const table = tables.find((t) => t.seats.filter((taken) => !taken).length >= 2 &
 if (!table) throw new Error('No table with two open seats');
 const tableId = table.id;
 const [seatA, seatB] = table.seats.flatMap((taken, i) => (taken ? [] : [i]));
-console.log(`using ${table.name}, seats ${seatA} and ${seatB}`);
+console.log(`using ${table.name} (${table.smallBlind}/${table.bigBlind}), seats ${seatA} and ${seatB}`);
 
 const sa = await connect(a.token);
 const sb = await connect(b.token);
@@ -196,8 +206,13 @@ check('hand complete after fold', states.a.hand.phase, 'complete');
 const winnerId = actor2 === a.user.id ? b.user.id : a.user.id;
 const wSeat = await dbRow(`SELECT chips FROM table_seats WHERE table_id=$1 AND user_id=$2`, [tableId, winnerId]);
 const lSeat = await dbRow(`SELECT chips FROM table_seats WHERE table_id=$1 AND user_id=$2`, [tableId, actor2]);
-check('winner stack synced to DB', wSeat.chips, 2010);
-check('loser stack synced to DB', lSeat.chips, 1990);
+// Heads-up the folder is the small blind, so the pot they hand over is exactly
+// one small blind. Derived from the table rather than hardcoded: this script
+// takes whichever table has two free seats, which on a fresh database is Micro
+// (5) and on a busy dev box is usually Small (10).
+const blind = table.smallBlind;
+check('winner stack synced to DB', wSeat.chips, 2000 + blind);
+check('loser stack synced to DB', lSeat.chips, 2000 - blind);
 
 const leaveA = await emit(sa2, 'table:leave', { tableId });
 const leaveB = await emit(sb2, 'table:leave', { tableId });
