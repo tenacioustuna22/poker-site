@@ -348,7 +348,7 @@ ways this could have gone wrong:
   their logins, passwords, 2FA and notes. If that number dropped, something
   erased more than it should have — restore, and do not let anyone sign up
   again in the meantime.
-- **`circulation=` equals exactly what you granted in step 4, and nothing
+- **`circulation=` equals exactly what you granted in step 3, and nothing
   else.** Straight after the erase and before any grants it reads `0.00`. Once
   you have granted, it is the sum of those grants to the cent. Anything else
   means tokens exist that you did not create.
