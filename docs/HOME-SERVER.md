@@ -281,13 +281,69 @@ Excel setup, are in [AUDIT.md](AUDIT.md).
 
 ## 7. Updating to new code
 
+**Almost every deploy is three commands.** Nearly all changes are source code
+only, and source needs no install step: the backend runs straight from `src/`,
+and the frontend only has to be rebuilt.
+
 ```powershell
 cd C:\poker
 git pull
-cd frontend; npm ci; npm run build
-cd ..\backend; npm ci; npm run migrate
+cd frontend; npm run build
 nssm restart NoRakeClub        # drains gracefully, then comes back up
 ```
+
+`npm run build` is the moment the site actually changes — it overwrites
+`frontend\dist`, which is what players are served. Until then the old build
+keeps serving, so you can stop half-way and nothing is broken.
+
+### When you need more than that
+
+Two things sometimes change, and each needs one extra step: the **dependency
+lists** (`package-lock.json`) and the **database schema**
+(`backend\migrations`). Rather than guess, note where you were before pulling
+and ask git:
+
+```powershell
+cd C:\poker
+$before = git rev-parse HEAD
+git pull
+git diff --name-only $before HEAD -- frontend/package-lock.json backend/package-lock.json backend/migrations
+```
+
+**Prints nothing** — the common case. Use the three-command deploy above.
+
+**Prints a `package-lock.json`** — that side's dependencies changed, so install
+them before building. Only the side that changed:
+
+```powershell
+cd C:\poker\frontend; npm ci      # only if frontend/package-lock.json changed
+cd C:\poker\backend;  npm ci      # only if backend/package-lock.json changed
+```
+
+**Prints anything under `backend/migrations`** — the schema changed, and the
+server does **not** migrate itself at startup. Skipping this 500s every login:
+
+```powershell
+cd C:\poker\backend; npm run migrate
+```
+
+Then build and restart as usual.
+
+### If `npm ci` hangs
+
+`npm ci` deletes `node_modules` outright and re-downloads every package, so it
+needs the network for the whole run. If one connection dies mid-fetch it sits
+there silently for five minutes before retrying — no output, no spinner. Make
+it fail fast and retry instead:
+
+```powershell
+npm ci --fetch-timeout=60000 --fetch-retry-maxtimeout=20000
+```
+
+Safe to interrupt with Ctrl-C and safe to re-run: it always starts clean, and
+whatever it already downloaded stays in the npm cache, so the retry is quicker.
+The club keeps serving throughout — `node_modules` is only used to *build*, and
+`dist` is untouched until a build succeeds.
 
 ## Quick health checks
 
