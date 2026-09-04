@@ -291,21 +291,7 @@ PASS - the newest backup restores, and every wallet in it matches its ledger.
 Anything else and **stop** — you have no proven way back yet, and the reset can
 wait until you do.
 
-**2. Give the spreadsheet a clean slate.** Two of the four CSVs are
-append-only, so they survive the erase and would carry the play-money era into
-every graph of the real one. Move them aside — the exporter recreates them with
-headers on its next run:
-
-```powershell
-$stamp = Get-Date -Format 'yyyy-MM-dd'
-New-Item -ItemType Directory -Force "C:\poker-audit\pre-reset-$stamp" | Out-Null
-Move-Item C:\poker-audit\economy_history.csv,C:\poker-audit\balances_history.csv "C:\poker-audit\pre-reset-$stamp"
-```
-
-`players.csv` and `ledger_export.csv` are rewritten every run and need nothing.
-Close `Audit.xlsx` first if it is open — an open workbook locks the files.
-
-**3. Erase.** The dry run refuses to say anything while the server is up, so
+**2. Erase.** The dry run refuses to say anything while the server is up, so
 stop it first:
 
 ```powershell
@@ -319,19 +305,42 @@ nssm start NoRakeClub
 Read the dry run before the real one. It names the database and counts exactly
 what goes and what stays; if those numbers look unfamiliar, stop.
 
-**4. Put the money back.** Every balance is zero and every membership is
+**3. Put the money back.** Every balance is zero and every membership is
 cleared, so from `/admin` each returning player needs a month *and* the tokens
 they have paid in, with a note saying what it was for. Until both land they can
 log in and watch but not sit. You are exempt from the membership half — an
 admin always counts as a member — but not from the zeroed balance.
 
-**5. Check it took.** Force a snapshot rather than waiting half an hour:
+**4. Give the spreadsheet a clean slate.** Two of the four CSVs are
+append-only: they survive the erase and would otherwise drag the arbitrary-token
+era into every graph of the real one.
+
+Do this **after** the erase and the grants, not before. The audit task fires
+every 30 minutes whatever you are doing, so archiving early just means it
+refills the "clean" file with pre-reset rows and the cliff comes straight back.
+Archiving here means the first row of the new file is the club as it will
+actually be.
+
+Close `Audit.xlsx` in Excel first. Then:
+
+```powershell
+$stamp = Get-Date -Format 'yyyy-MM-dd'
+New-Item -ItemType Directory -Force "C:\poker-audit\pre-reset-$stamp" | Out-Null
+Move-Item C:\poker-audit\economy_history.csv,C:\poker-audit\balances_history.csv "C:\poker-audit\pre-reset-$stamp"
+```
+
+`players.csv` and `ledger_export.csv` are rewritten every run and need nothing
+done to them. Nothing is deleted here — the old history keeps sitting in
+`pre-reset-*` if you ever want it back.
+
+**5. Check it took.** Force a snapshot rather than waiting half an hour — this
+is also what recreates the two files you just moved, with headers:
 
 ```powershell
 cd C:\poker\backend; npm run audit
 ```
 
-Two things to compare against the dry run from step 3, and they are the two
+Two things to compare against the dry run from step 2, and they are the two
 ways this could have gone wrong:
 
 - **`players=` matches the account count the dry run said it would KEEP.** This
@@ -386,7 +395,7 @@ nssm start NoRakeClub
 ```
 
 Then `npm run audit` and expect the old numbers back. If you also moved the
-CSVs in step 2, move them back out of `pre-reset-*` to match.
+CSVs in step 4, move them back out of `pre-reset-*` to match.
 
 A restore is safe here in a way it normally is not: the usual objection is that
 rolling back voids real hands somebody played, but immediately after a reset
