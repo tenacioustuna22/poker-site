@@ -931,3 +931,52 @@ test('a hand that reached the river offers no run-out', () => {
   assert.equal(h.board.length, 5, 'the board ran out for real');
   assert.equal(h.wouldBeBoard, null, 'so there is nothing hypothetical to show');
 });
+
+test('the felt is told what each player just did, and forgets at the next street', () => {
+  const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
+  const seen = (id) => h.getState().players.find((p) => p.id === id).lastAction;
+
+  assert.equal(seen('btn'), null, 'nobody has acted yet');
+
+  h.act('btn', { type: 'raise', to: 60 });
+  assert.deepEqual(seen('btn'), { action: 'raise', amount: 60 }, 'over the top of the blind is a raise');
+
+  // Checked mid-street on purpose: the action that ends a street clears the
+  // board in the same breath, so the last player to act can never be read.
+  h.act('sb', { type: 'fold' });
+  assert.deepEqual(seen('sb'), { action: 'fold' });
+  assert.equal(h.street, 'preflop', 'the street is still running');
+
+  h.act('bb', { type: 'call' });
+  assert.equal(h.street, 'flop', 'that closed the street');
+
+  // The flop turns the page: last street's actions are no longer news.
+  assert.equal(seen('btn'), null, 'the new street starts silent');
+  assert.equal(seen('bb'), null);
+
+  h.act('bb', { type: 'check' });
+  assert.deepEqual(seen('bb'), { action: 'check' });
+
+  // Opening a street is a bet, not a raise — the word players actually use.
+  h.act('btn', { type: 'raise', to: 40 });
+  assert.deepEqual(seen('btn'), { action: 'bet', amount: 40 });
+});
+
+test('a call that puts the last chip in reads as all-in, not call', () => {
+  const h = new Hand({
+    players: [
+      { id: 'btn', stack: 2000 },
+      { id: 'sb', stack: 2000 },
+      { id: 'bb', stack: 100 },
+    ],
+    button: 0,
+    smallBlind: 10,
+    bigBlind: 20,
+  });
+  h.act('btn', { type: 'raise', to: 500 });
+  h.act('sb', { type: 'fold' });
+  h.act('bb', { type: 'call' });
+  const bb = h.getState().players.find((p) => p.id === 'bb');
+  assert.equal(bb.allIn, true);
+  assert.equal(bb.lastAction.action, 'allin', 'the felt says all-in when the stack is gone');
+});

@@ -1400,7 +1400,10 @@ a.tbl__mini {
   .seat__bubble--actor,
   .seat__bubble--low { animation: none; }
   .seat__bubble--low { border-color: var(--clay); }
-  .oval__chipfly { display: none; }
+  /* Chip motion used to be cut on phones, which left a phone with no visual
+     cue at all that a bet had happened — half of why the table read as too
+     quiet. Kept, just smaller. */
+  .oval__chipfly { font-size: 0.6rem; padding: 0.1rem 0.35rem; }
 }
 
 /* "What would have come": the board a fold-win never dealt. The offer sits on
@@ -1431,4 +1434,41 @@ a.tbl__mini {
   gap: 0.4rem;
   margin: 0.9rem 0 0.2rem;
   flex-wrap: nowrap;
+}
+
+/* The size of the pot you just took, beside the stack it just changed.
+   Fades out on its own — it is a receipt, not a state. */
+.seat__won {
+  margin-left: 0.32rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--mint);
+  animation: won-flash 3.5s ease-out both;
+}
+@keyframes won-flash {
+  0% { opacity: 0; transform: translateY(4px); }
+  8% { opacity: 1; transform: none; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* What this player just did, on the street in play. The table was too quiet
+   to tell a call from a fold; this says it in the words players use. */
+.seat__tag--did {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-color: rgba(146, 158, 178, 0.45);
+}
+.seat__tag--check { color: var(--sage); }
+.seat__tag--call { color: var(--ivory); }
+.seat__tag--bet,
+.seat__tag--raise {
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+  border-color: transparent;
+}
+.seat__tag--allin {
+  color: var(--ink);
+  background: linear-gradient(180deg, #E0A888, #BC5A3E);
+  border-color: transparent;
 }

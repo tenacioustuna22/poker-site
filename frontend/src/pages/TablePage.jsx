@@ -67,6 +67,16 @@ const REDUCED_MOTION =
 
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
 
+// The words players use at a table, not the engine's action names.
+const ACTION_LABEL = {
+  check: 'Check',
+  call: 'Call',
+  bet: 'Bet',
+  raise: 'Raise to',
+  allin: 'All-in',
+  fold: 'Fold',
+};
+
 function PlayingCard({ code, big = false }) {
   if (!code) {
     return <span className={`pcard pcard--back ${big ? 'pcard--big' : ''}`} aria-label="Face-down card" />;
@@ -217,7 +227,7 @@ function PlayerModal({ seat, token, note, canKick, chatMuted, busy, error, onSav
   );
 }
 
-function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timeLow, hasNote, onInspect, isStraddler, canStraddle, onToggleStraddle }) {
+function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake, dealOrder, timeLow, hasNote, onInspect, isStraddler, canStraddle, onToggleStraddle, won }) {
   const [x, y] = slot;
   const style = { left: `${x}%`, top: `${y}%` };
 
@@ -282,7 +292,10 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
         </span>
         <span className="seat__meta">
           <span className="seat__name">{seat.nickname}</span>
-          <span className="seat__stack">{fmt(seat.chips)}</span>
+          <span className="seat__stack">
+            {fmt(seat.chips)}
+            {won != null && <b className="seat__won">+{fmt(won)}</b>}
+          </span>
         </span>
         {hasNote && <span className="seat__notedot" title="You have a note on this player" />}
         {isMe && canStraddle && (
@@ -297,6 +310,12 @@ function Seat({ seat, slot, isMe, isActor, handPlayer, showdown, onTake, canTake
           </button>
         )}
       </div>
+      {handPlayer?.lastAction && !handPlayer.folded && (
+        <span className={`seat__tag seat__tag--did seat__tag--${handPlayer.lastAction.action}`}>
+          {ACTION_LABEL[handPlayer.lastAction.action]}
+          {handPlayer.lastAction.amount != null && ` ${fmt(handPlayer.lastAction.amount)}`}
+        </span>
+      )}
       {seat.sittingOut && <span className="seat__tag">Sitting out</span>}
       {!seat.connected && !seat.sittingOut && <span className="seat__tag">Away</span>}
       {handPlayer?.allIn && !folded && <span className="seat__tag seat__tag--allin">All-in</span>}
@@ -397,6 +416,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   const [notice, setNotice] = useState('');
   const [drain, setDrain] = useState(null);
   const [runout, setRunout] = useState(null);
+  const [won, setWon] = useState(null);
   const [buySeat, setBuySeat] = useState(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [leaveWarn, setLeaveWarn] = useState(false);
@@ -701,6 +721,20 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
     const secs = Math.floor((left % 60000) / 1000);
     return `Restarting: if this hand is not finished in ${mins}:${String(secs).padStart(2, '0')} it will be voided, and every stack returns to where the hand started.`;
   })();
+
+  // The stack number jumps when a pot lands, but a number that was 19.80 and
+  // is now 20.10 doesn't announce itself. Say the size of the win next to it
+  // for a few seconds. Keyed on the phase flipping to complete, so the steady
+  // stream of broadcasts during the result doesn't restart the timer.
+  const handPhase = hand?.phase ?? null;
+  useEffect(() => {
+    if (handPhase !== 'complete') return setWon(null);
+    const winners = (result?.winners ?? []).filter((w) => w.amount > 0);
+    if (winners.length === 0) return;
+    setWon(new Map(winners.map((w) => [w.playerId, w.amount])));
+    const id = setTimeout(() => setWon(null), 3500);
+    return () => clearTimeout(id);
+  }, [handPhase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nickname = useMemo(() => {
     const bySeat = new Map(st?.seats.filter(Boolean).map((s) => [s.userId, s.nickname]) ?? []);
@@ -1127,6 +1161,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
                 handRunning && hand.street === 'preflop' && seat && hand.straddler === seat.userId
               )}
               hasNote={seat ? Boolean(notes[seat.userId]) : false}
+              won={seat ? (won?.get(seat.userId) ?? null) : null}
               onInspect={!guest && seat ? () => { setInspectError(''); setInspect(seat.userId); } : undefined}
               onTake={() => { setModalError(''); setBuySeat(i); }}
               canStraddle={i === mySeatIdx && st.nextStraddleSeat === i}

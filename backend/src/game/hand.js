@@ -45,6 +45,9 @@ export class Hand {
     this.secondBoard = null;
     this.ritVotes = null;
     this.wouldBeBoard = null;
+    // What each player last did on the street in play — the felt was too
+    // quiet to tell a call from a fold. Cleared when the street turns.
+    this.lastActions = new Map();
     this.ritTwice = false;
     this.sharedCount = 0;
     this.shown = new Map();
@@ -191,6 +194,7 @@ export class Hand {
         p.folded = true;
         p.needsAction = false;
         this.events.push({ type: 'action', playerId, action: 'fold', street: this.street });
+        this.lastActions.set(playerId, { action: 'fold' });
         break;
       }
       case 'check': {
@@ -198,6 +202,7 @@ export class Hand {
         p.needsAction = false;
         this.actedSinceFullRaise.add(p.id);
         this.events.push({ type: 'action', playerId, action: 'check', street: this.street });
+        this.lastActions.set(playerId, { action: 'check' });
         break;
       }
       case 'call': {
@@ -207,6 +212,7 @@ export class Hand {
         p.needsAction = false;
         this.actedSinceFullRaise.add(p.id);
         this.events.push({ type: 'action', playerId, action: 'call', amount: paid, street: this.street });
+        this.lastActions.set(playerId, { action: p.allIn ? 'allin' : 'call', amount: paid });
         break;
       }
       case 'raise': {
@@ -225,7 +231,14 @@ export class Hand {
         }
 
         const isFullRaise = to >= fullMinTo;
+        // Opening the street is a bet; coming over the top is a raise. The
+        // felt should use the word players would use.
+        const opening = this.currentBet === 0;
         this.#pay(p, to - p.streetContributed);
+        this.lastActions.set(playerId, {
+          action: p.allIn ? 'allin' : opening ? 'bet' : 'raise',
+          amount: to,
+        });
 
         if (isFullRaise) {
           this.actedSinceFullRaise = new Set();
@@ -306,6 +319,7 @@ export class Hand {
 
     this.currentBet = 0;
     this.actedSinceFullRaise = new Set();
+    this.lastActions.clear();
     for (const p of this.players) {
       p.streetContributed = 0;
       p.needsAction = this.#isActive(p);
@@ -632,6 +646,7 @@ export class Hand {
         folded: p.folded,
         allIn: p.allIn,
         deadBlind: p.deadBlind,
+        lastAction: this.lastActions.get(p.id) ?? null,
         hole:
           p.id === viewerId || (this.phase === 'complete' && !p.folded && this.result?.reason === 'showdown')
             ? p.hole.map(cardToString)
