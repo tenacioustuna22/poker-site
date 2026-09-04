@@ -246,6 +246,14 @@ a.tbl__mini {
   from { opacity: 0; transform: translateY(-10px) scale(0.92); }
   to { opacity: 1; transform: none; }
 }
+/* The result banner is centred by a transform, so it cannot borrow deal-in:
+   that animation lands on `transform: none`, which with fill-mode `both`
+   outlives the animation and drops the banner half its own width to the
+   right. Same motion, carrying the centring through every frame. */
+@keyframes result-in {
+  from { opacity: 0; transform: translate(-50%, calc(-50% - 10px)) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
 
 .oval__idle {
   position: absolute;
@@ -269,7 +277,7 @@ a.tbl__mini {
   border-radius: 12px;
   padding: 0.6rem 1.1rem;
   box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(184, 145, 47, 0.25);
-  animation: deal-in 0.28s ease both;
+  animation: result-in 0.28s ease both;
   text-align: center;
   max-width: 74%;
 }
@@ -1393,4 +1401,34 @@ a.tbl__mini {
   .seat__bubble--low { animation: none; }
   .seat__bubble--low { border-color: var(--clay); }
   .oval__chipfly { display: none; }
+}
+
+/* "What would have come": the board a fold-win never dealt. The offer sits on
+   the result banner; the answer opens in a modal so it outlives the four
+   seconds before the next hand. */
+.oval__runout {
+  display: block;
+  margin: 0.45rem auto 0;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brass);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dotted rgba(184, 145, 47, 0.6);
+  padding: 0.1rem 0;
+  cursor: pointer;
+}
+.oval__runout:hover { color: var(--ink); border-bottom-color: var(--ink); }
+.oval__runout:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 3px; }
+/* A board reads as one row of five or it doesn't read as a board — the
+   default 22rem modal leaves 300px for 350px of cards and wraps them 4+1. */
+.modal__card--board { max-width: 27rem; }
+.runout__board {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0.9rem 0 0.2rem;
+  flex-wrap: nowrap;
 }

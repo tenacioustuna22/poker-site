@@ -16,6 +16,7 @@ export class Table {
     this.bbSeat = -1;
     this.lastBbSeat = null;
     this.hand = null;
+    this.lastRunout = null;
     this.settlements = [];
   }
 
@@ -279,6 +280,11 @@ export class Table {
         utgSeat.chips >= this.bigBlind * 2;
     }
 
+    // The reveal button lives on the result banner, and the next hand is four
+    // seconds away — a click sent at 3.9s must not arrive to find the hand
+    // replaced. Keep the outgoing one reachable.
+    this.lastRunout = this.hand?.wouldBeBoard ?? this.lastRunout ?? null;
+
     this.hand = new Hand({
       players,
       button: buttonPos,
@@ -399,6 +405,10 @@ export class Table {
     return out;
   }
 
+  runout() {
+    return this.hand?.wouldBeBoard ?? this.lastRunout ?? null;
+  }
+
   handComplete() {
     return this.hand !== null && this.hand.phase === 'complete';
   }
@@ -432,6 +442,10 @@ export class Table {
         };
       }),
       hand: this.hand ? this.hand.getState(viewerId) : null,
+      // Availability only. The cards themselves go out one viewer at a time,
+      // on request — putting them in the broadcast state would show the whole
+      // table a runout that is meant to be looked at privately.
+      runoutOffer: Boolean(this.hand?.wouldBeBoard),
       legal: handRunning ? this.hand.legalActions(viewerId) : null,
     };
   }

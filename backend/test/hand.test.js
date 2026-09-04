@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Hand } from '../src/game/hand.js';
-import { parseCards } from '../src/game/cards.js';
+import { parseCards, cardToString } from '../src/game/cards.js';
 
 // Deal order with button 0 (3 players): SB, BB, BTN, SB, BB, BTN, then flop x3, turn, river.
 const rig = (str) => parseCards(str);
@@ -878,4 +878,56 @@ test('run it twice: scooping one board and chopping the other pays 75/25', () =>
 
   const won = Object.fromEntries(h.result.winners.map((w) => [w.playerId, w.amount]));
   assert.deepEqual(won, { a: 300, b: 100 });
+});
+
+// The would-be run-out is a curiosity shown to one player on request. It must
+// never touch what actually happened: not the board, not the result, not the
+// deck the next street would have come off.
+test('the would-be run-out completes the board without changing the hand', () => {
+  const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
+  h.act('btn', { type: 'fold' });
+  h.act('sb', { type: 'fold' });
+
+  assert.equal(h.phase, 'complete');
+  assert.equal(h.result.reason, 'folds');
+  assert.equal(h.board.length, 0, 'the real board never grew');
+  assert.deepEqual(h.result.board, [], 'the recorded result stayed empty');
+
+  assert.equal(h.wouldBeBoard.length, 5, 'the curiosity runs to five cards');
+  assert.equal(new Set(h.wouldBeBoard).size, 5, 'and deals no card twice');
+});
+
+test('a run-out from the flop keeps the cards already out', () => {
+  const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
+  h.act('btn', { type: 'call' });
+  h.act('sb', { type: 'call' });
+  h.act('bb', { type: 'check' });
+  assert.equal(h.board.length, 3, 'the flop is out');
+  const flop = h.board.map(cardToString);
+
+  h.act('sb', { type: 'check' });
+  h.act('bb', { type: 'raise', to: 100 });
+  h.act('btn', { type: 'fold' });
+  h.act('sb', { type: 'fold' });
+
+  assert.equal(h.board.length, 3, 'the real board still stops at the flop');
+  assert.equal(h.wouldBeBoard.length, 5);
+  assert.deepEqual(h.wouldBeBoard.slice(0, 3), flop, 'the flop that was dealt is kept');
+});
+
+test('a hand that reached the river offers no run-out', () => {
+  const h = new Hand({ players: threePlayers(), button: 0, smallBlind: 10, bigBlind: 20 });
+  h.act('btn', { type: 'call' });
+  h.act('sb', { type: 'call' });
+  h.act('bb', { type: 'check' });
+  for (const street of [0, 1, 2]) {
+    h.act('sb', { type: 'check' });
+    h.act('bb', { type: 'check' });
+    if (street < 2) h.act('btn', { type: 'check' });
+  }
+  if (h.phase !== 'complete') {
+    h.act('btn', { type: 'fold' });
+  }
+  assert.equal(h.board.length, 5, 'the board ran out for real');
+  assert.equal(h.wouldBeBoard, null, 'so there is nothing hypothetical to show');
 });

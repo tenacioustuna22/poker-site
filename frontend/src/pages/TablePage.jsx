@@ -396,6 +396,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
   const [joinError, setJoinError] = useState('');
   const [notice, setNotice] = useState('');
   const [drain, setDrain] = useState(null);
+  const [runout, setRunout] = useState(null);
   const [buySeat, setBuySeat] = useState(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [leaveWarn, setLeaveWarn] = useState(false);
@@ -721,6 +722,18 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
     }
   }
 
+  // Everyone folded, so the board stopped early. Asking what was coming is a
+  // private question: the answer rides back on this one ack and is never
+  // emitted to the room, so nobody can needle the player who folded.
+  async function showRunout() {
+    try {
+      const res = await emitWithAck(socketRef.current, 'table:runout', { tableId: Number(tableId) });
+      setRunout(res.board);
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
   const act = (action) => {
     if (Date.now() - turnArrivedAt.current < TURN_SHIELD_MS) return;
     setPreselect(null);
@@ -1033,6 +1046,11 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
                   — collects a {fmt(b.total)} bounty
                 </p>
               ))}
+              {st.runoutOffer && seated && (
+                <button type="button" className="oval__runout" onClick={showRunout}>
+                  What would have come?
+                </button>
+              )}
             </div>
           )}
 
@@ -1394,6 +1412,29 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
             ? 'The host is pausing the table — this hand finishes, then a short break.'
             : 'The table is on a break — back within 3 minutes, or when the host resumes. Your chips are safe, and you can leave any time.'}
         </p>
+      )}
+
+      {runout && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="The run-out that never came">
+          <div className="modal__card modal__card--board">
+            <p className="rail-card__label">Never dealt</p>
+            <h2 className="modal__title">What would have come</h2>
+            <div className="runout__board">
+              {runout.map((c, i) => (
+                <PlayingCard key={`${c}-${i}`} code={c} big />
+              ))}
+            </div>
+            <p className="modal__note">
+              The hand ended when everyone folded, so this board was never dealt. It changes
+              nothing — the pot is already paid.
+            </p>
+            <div className="modal__actions">
+              <button type="button" className="act act--brass" onClick={() => setRunout(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {leaveWarn && (

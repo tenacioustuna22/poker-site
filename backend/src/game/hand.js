@@ -44,6 +44,7 @@ export class Hand {
     this.straddler = null;
     this.secondBoard = null;
     this.ritVotes = null;
+    this.wouldBeBoard = null;
     this.ritTwice = false;
     this.sharedCount = 0;
     this.shown = new Map();
@@ -327,6 +328,18 @@ export class Hand {
     });
   }
 
+  // What the board would have been, dealt exactly as the real streets would
+  // have dealt it — same order, same counts, off a copy so nothing moves.
+  #runoutFrom() {
+    const order = ['preflop', 'flop', 'turn', 'river'];
+    const deck = [...this.deck];
+    const board = [...this.board];
+    for (let i = order.indexOf(this.street) + 1; i < order.length; i++) {
+      board.push(...deck.splice(0, STREET_DEALS[order[i]]));
+    }
+    return board.map(cardToString);
+  }
+
   #orderFromButton() {
     const n = this.players.length;
     const order = [];
@@ -341,6 +354,11 @@ export class Hand {
   // it's a refund wearing a hat.
   #winByFolds() {
     this.#refundUncalled();
+    // Everyone folded, so the board stops where it is and nobody ever learns
+    // what was coming. Deal the rest off a copy of the deck — the real deck
+    // and the real board are untouched, and this never reaches `result`, the
+    // hand history, or the stats. It is a curiosity, not an outcome.
+    if (this.board.length < 5) this.wouldBeBoard = this.#runoutFrom();
     const winner = this.#unfoldedPlayers()[0];
     const total = this.#totalPot();
     winner.stack += total;

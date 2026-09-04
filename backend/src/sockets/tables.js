@@ -243,6 +243,11 @@ export function attachTableSockets(io, manager) {
       });
     };
 
+    // Private by design: the answer goes back on this one ack and is never
+    // emitted to the room, so nobody learns that someone looked — nor gets to
+    // needle the player who folded.
+    handle('table:runout', async (tableId) => ({ board: manager.runout(tableId) }));
+
     handle('table:join', async (tableId) => {
       if (isGuest) {
         // A private room stays private: knowing its id is not an invitation.

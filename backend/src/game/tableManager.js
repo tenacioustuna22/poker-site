@@ -360,6 +360,13 @@ export class TableManager {
       });
   }
 
+  // Served one viewer at a time by the socket, never broadcast.
+  runout(tableId) {
+    const board = this.#get(tableId).runout();
+    if (!board) throw new Error('There is no run-out to show for that hand');
+    return board;
+  }
+
   state(tableId, viewerId) {
     const meta = this.meta.get(tableId);
     const table = this.#get(tableId);
