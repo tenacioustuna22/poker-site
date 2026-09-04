@@ -264,6 +264,117 @@ Worth telling everyone plainly before the reset: balances are being wiped on
 purpose, the old numbers were never real money, and nothing they paid in is
 affected because it has not been paid in yet.
 
+### The reset, step by step
+
+Roughly ten minutes. The club is offline for the middle of it.
+
+**1. Before you touch anything.** Nobody at a table (check the lobby), and a
+fresh backup on disk — they are hourly, so the newest is at most an hour old:
+
+```powershell
+Get-ChildItem C:\poker-backups -Filter 'poker-club-*.sql' | Sort-Object Name -Descending | Select-Object -First 1
+```
+
+Prove it restores. This takes a minute, touches nothing real, and is the
+difference between believing you can recover and knowing it:
+
+```powershell
+& C:\poker\scripts\restore-drill.ps1        # expect: PASS
+```
+
+Write down what the books say now, so you can tell afterwards that the erase
+did exactly what it claimed:
+
+```powershell
+Get-Content C:\poker-audit\audit.log -Tail 2
+```
+
+**2. Give the spreadsheet a clean slate.** Two of the four CSVs are
+append-only, so they survive the erase and would carry the play-money era into
+every graph of the real one. Move them aside — the exporter recreates them with
+headers on its next run:
+
+```powershell
+$stamp = Get-Date -Format 'yyyy-MM-dd'
+New-Item -ItemType Directory -Force "C:\poker-audit\pre-reset-$stamp" | Out-Null
+Move-Item C:\poker-audit\economy_history.csv,C:\poker-audit\balances_history.csv "C:\poker-audit\pre-reset-$stamp"
+```
+
+`players.csv` and `ledger_export.csv` are rewritten every run and need nothing.
+Close `Audit.xlsx` first if it is open — an open workbook locks the files.
+
+**3. Erase.** The dry run refuses to say anything while the server is up, so
+stop it first:
+
+```powershell
+nssm stop NoRakeClub
+cd C:\poker\backend
+npm run economy-zero                              # dry run: prints what would burn
+npm run economy-zero -- --erase poker_club        # the real thing
+nssm start NoRakeClub
+```
+
+Read the dry run before the real one. It names the database and counts exactly
+what goes and what stays; if those numbers look unfamiliar, stop.
+
+**4. Put the money back.** Every balance is zero and every membership is
+cleared, so from `/admin` each returning player needs a month *and* the tokens
+they have paid in, with a note saying what it was for. Until both land they can
+log in and watch but not sit. You are exempt from the membership half — an
+admin always counts as a member — but not from the zeroed balance.
+
+**5. Check it took.** Force a snapshot rather than waiting half an hour:
+
+```powershell
+cd C:\poker\backend; npm run audit
+```
+
+Expect `BALANCED`, and a circulation equal to exactly what you granted in step
+4 — nothing else. Then open `Audit.xlsx` and **Data - Refresh All**: the
+history sheets start from this moment, and every graph built on them now
+describes real money only.
+
+### If the reset goes wrong
+
+Nothing here is one-way. `economy-zero` takes its own `pre-zero-poker_club-*.sql`
+dump into `C:\poker-backups` before it erases anything, and refuses to continue
+if that dump fails — so there is always a file from seconds before the erase,
+on top of the hourly ones.
+
+To put the club back exactly as it was:
+
+```powershell
+nssm stop NoRakeClub
+
+# Credentials come from .env, so nothing is written down here — same trick
+# restore-drill.ps1 uses.
+$psql   = 'C:\Program Files\PostgreSQL\17\bin\psql.exe'
+$dbUrl  = ((Select-String -Path 'C:\poker\backend\.env' -Pattern '^\s*DATABASE_URL=' |
+            Select-Object -First 1).Line -replace '^\s*DATABASE_URL=', '').Trim().Trim('"')
+$admin  = $dbUrl -replace '/[^/]+$', '/postgres'
+# The pre-zero dump if there is one, otherwise the newest hourly.
+$newest = Get-ChildItem C:\poker-backups -Filter 'pre-zero-poker_club-*.sql' -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending | Select-Object -First 1
+if (-not $newest) {
+  $newest = Get-ChildItem C:\poker-backups -Filter 'poker-club-*.sql' |
+              Sort-Object Name -Descending | Select-Object -First 1
+}
+if (-not $newest) { throw 'No backup found in C:\poker-backups' }
+Write-Output "restoring $($newest.Name)"
+
+& $psql $admin -c "DROP DATABASE poker_club WITH (FORCE)"
+& $psql $admin -c "CREATE DATABASE poker_club"
+& $psql $dbUrl -v ON_ERROR_STOP=1 -f $newest.FullName
+nssm start NoRakeClub
+```
+
+Then `npm run audit` and expect the old numbers back. If you also moved the
+CSVs in step 2, move them back out of `pre-reset-*` to match.
+
+A restore is safe here in a way it normally is not: the usual objection is that
+rolling back voids real hands somebody played, but immediately after a reset
+there is nothing to lose — nobody has played yet.
+
 ## 6b. The audit books
 
 A read-only snapshot of the economy every 30 minutes, so you can see who owns
