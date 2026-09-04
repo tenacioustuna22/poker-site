@@ -1332,9 +1332,11 @@ a.tbl__mini {
   }
   .oval__brand { display: none; }
   /* The compact ring drops the top seat lower — its bubble ends at 12.3% of
-     the oval here against 10.3% on desktop — so the banner starts lower to
-     keep a real gap rather than the 4px the desktop value left. */
-  .oval__result { max-width: 88%; padding: 0.5rem 0.8rem; top: 15.5%; }
+     the oval here against 10.3% on desktop — so the banner starts lower. It
+     also has to clear that seat's dealer/blind chip, which sits at 13.5-16.5%
+     and only lands there when the button rotates onto the top seat, so the
+     collision came and went between hands. */
+  .oval__result { max-width: 88%; padding: 0.5rem 0.8rem; top: 18%; }
   .oval__result-line { font-size: 0.8rem; }
 
   .seat__avatar { width: 1.7rem; height: 1.7rem; font-size: 0.6rem; }
