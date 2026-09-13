@@ -387,15 +387,14 @@ export class Hand {
     this.events.push({ type: 'win', playerId: winner.id, amount: total, reason: 'folds' });
   }
 
-  // The 7-2 game: win any pot holding seven-deuce offsuit — bluffs included,
-  // that's the point — and everyone else dealt into the hand pays you a big
-  // blind, or whatever is left of a shorter stack. The bounty reveals the
-  // winning cards; showing the bluff is the price of collecting.
+  // The 7-2 game: win any pot holding seven-deuce, suited or not — bluffs
+  // included, that's the point — and everyone else dealt into the hand pays
+  // you a big blind, or whatever is left of a shorter stack. The bounty
+  // reveals the winning cards; showing the bluff is the price of collecting.
   #applyBounty() {
     if (!this.sevenDeuce) return;
     const isSevenDeuce = (hole) =>
       hole.length === 2 &&
-      hole[0].suit !== hole[1].suit &&
       Math.min(hole[0].rank, hole[1].rank) === 2 &&
       Math.max(hole[0].rank, hole[1].rank) === 7;
     const wonIds = new Set(this.result.winners.filter((w) => w.amount > 0).map((w) => w.playerId));

@@ -280,8 +280,8 @@ function CreateGameModal({ token, user, onClose }) {
           </div>
           <p className="create__hint">
             {sevenDeuce
-              ? 'Win a pot with 7-2 offsuit and everyone pays you a big blind.'
-              : 'No bounty for winning with 7-2 offsuit.'}
+              ? 'Win a pot with any 7-2 and everyone pays you a big blind.'
+              : 'No bounty for winning with 7-2.'}
           </p>
         </div>
 
@@ -453,10 +453,7 @@ function GuestCard() {
         <span className="guest-card__card guest-card__card--r" />
       </div>
       <p className="rail-card__label">Guest</p>
-      <p className="guest-card__head">Watch any table. Play when you're in.</p>
-      <p className="guest-card__note">
-        This is a private club — an invite from the host gets you a seat.
-      </p>
+      <p className="guest-card__head">An invite code from the host is required to play.</p>
       <Link className="guest-card__signin" to="/login">Sign in</Link>
       <Link className="guest-card__invite" to="/login">Redeem an invite code</Link>
     </div>

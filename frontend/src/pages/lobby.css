@@ -326,17 +326,13 @@
 }
 .guest-card__card--l { transform: rotate(-7deg) translateY(2px); }
 .guest-card__card--r { transform: rotate(7deg); }
+/* The card was laid out around a headline and a note. It is one line now, so
+   that line carries the gap the note used to hold open above Sign in. */
 .guest-card__head {
   font-weight: 600;
   font-size: 1.05rem;
   line-height: 1.35;
   color: var(--ivory);
-  margin: 0 0 0.5rem;
-}
-.guest-card__note {
-  font-size: 0.84rem;
-  line-height: 1.45;
-  color: var(--sage);
   margin: 0 0 1.1rem;
 }
 .guest-card__signin {

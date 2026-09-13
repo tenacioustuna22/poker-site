@@ -937,7 +937,7 @@ export default function TablePage({ token, user, onUser, onToken, onSignOut }) {
           {st.sevenDeuce && (
             <span
               className="tbl__blinds tbl__blinds--code"
-              title="Win a pot holding 7-2 offsuit and everyone at the table pays you a big blind"
+              title="Win a pot holding any 7-2 and everyone at the table pays you a big blind"
             >
               7-2 game
             </span>

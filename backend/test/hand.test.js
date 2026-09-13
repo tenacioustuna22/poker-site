@@ -600,8 +600,8 @@ test('running it twice after a flop all-in shares the dealt prefix', () => {
   assert.equal(stack(h, 'a'), 1000, 'aces hold on both runouts');
 });
 
-test('seven-deuce game: winning with 7-2 offsuit collects a big blind from everyone', () => {
-  // Deal order sb, bb, btn: the button bluffs everyone off the pot with 7-2o.
+test('seven-deuce game: winning with 7-2 collects a big blind from everyone', () => {
+  // Deal order sb, bb, btn: the button bluffs everyone off the pot with 7-2.
   const deck = rig('As Ks 7h Ad Kd 2c  3s 8d 9c Jh 4d');
   const players = [
     { id: 'btn', stack: 500 },
@@ -626,7 +626,35 @@ test('seven-deuce game: winning with 7-2 offsuit collects a big blind from every
   assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 1030, 'bounties conserve chips');
 });
 
-test('seven-deuce game: no bounty when off, suited, or when 7-2 does not win', () => {
+// Suited seven-deuce used to pay nothing. It counts now, and it must collect
+// on exactly the same terms as the offsuit hand above — same bounty, same
+// chips moved, same total on the table afterwards.
+test('seven-deuce game: suited 7-2 collects the same as offsuit', () => {
+  const deck = rig('As Ks 7h Ad Kd 2h  3s 8d 9c Jh 4d');
+  const players = [
+    { id: 'btn', stack: 500 },
+    { id: 'sb', stack: 500 },
+    { id: 'bb', stack: 500 },
+  ];
+  const h = new Hand({ players, button: 0, smallBlind: 10, bigBlind: 20, deck, sevenDeuce: true });
+  h.act('btn', { type: 'raise', to: 60 });
+  h.act('sb', { type: 'fold' });
+  h.act('bb', { type: 'fold' });
+  assert.equal(h.phase, 'complete');
+
+  assert.equal(h.result.bounties.length, 1, 'suited 7-2 pays');
+  const b = h.result.bounties[0];
+  assert.equal(b.playerId, 'btn');
+  assert.deepEqual(b.hole, ['7h', '2h'], 'both hearts');
+  assert.equal(b.total, 40, 'a full big blind from each of the other two');
+  assert.deepEqual(b.from, [{ playerId: 'sb', amount: 20 }, { playerId: 'bb', amount: 20 }]);
+  assert.equal(stack(h, 'btn'), 570);
+  assert.equal(stack(h, 'sb'), 470);
+  assert.equal(stack(h, 'bb'), 460);
+  assert.equal(h.players.reduce((s, p) => s + p.stack, 0), 1500, 'bounties conserve chips');
+});
+
+test('seven-deuce game: no bounty when the game is off, or when the 7-2 does not win', () => {
   const off = new Hand({
     players: [{ id: 'btn', stack: 500 }, { id: 'sb', stack: 500 }, { id: 'bb', stack: 500 }],
     button: 0, smallBlind: 10, bigBlind: 20,
@@ -636,16 +664,6 @@ test('seven-deuce game: no bounty when off, suited, or when 7-2 does not win', (
   off.act('sb', { type: 'fold' });
   off.act('bb', { type: 'fold' });
   assert.equal(off.result.bounties, undefined, 'game off: no bounty');
-
-  const suited = new Hand({
-    players: [{ id: 'btn', stack: 500 }, { id: 'sb', stack: 500 }, { id: 'bb', stack: 500 }],
-    button: 0, smallBlind: 10, bigBlind: 20,
-    deck: rig('As Ks 7h Ad Kd 2h  3s 8d 9c Jh 4d'), sevenDeuce: true,
-  });
-  suited.act('btn', { type: 'raise', to: 60 });
-  suited.act('sb', { type: 'fold' });
-  suited.act('bb', { type: 'fold' });
-  assert.equal(suited.result.bounties, undefined, '7-2 suited does not count');
 
   const lost = new Hand({
     players: [{ id: 'btn', stack: 500 }, { id: 'sb', stack: 500 }, { id: 'bb', stack: 500 }],
