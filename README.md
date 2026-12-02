@@ -1,4 +1,4 @@
-# No Rake Club ♠
+# No Rake Club
 
 A full-stack Texas Hold 'Em site for a private club of friends: **the house takes nothing**,
 no pot is ever raked, and the whole token supply is controlled by one host. Invite-only,
